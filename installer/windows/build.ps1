@@ -369,13 +369,28 @@ if ($Runtime -and (Test-Path $Runtime)) {
     # PC. Dropping the key makes ReShade fall back to its default, which is
     # the player's own temp folder. Any other absolute path is a build
     # failure, because it would be one this script does not know how to fix.
+    # The search paths are the same story as IntermediateCachePath, and for
+    # the same reason: ReShade rewrites them to absolute paths as it runs, so
+    # a runtime that has ever been played carries that machine's profile. An
+    # installed tree IS a played tree, which is what turned this guard into a
+    # build failure. They are only dropped when they actually name a
+    # drive-letter user path, so a bundled relative value is left alone.
+    #
+    # Dropping them is safe because the launcher owns these keys at launch:
+    # reshade::... restores them from the baseline when one exists, every tier
+    # but Performance overwrites EffectSearchPaths with its own staged
+    # directory, and with no baseline value the fallback computes
+    # <root>/reshade-shaders/Shaders/** on the player's own machine.
     $reshadeIni = Join-Path $dest "ReShade.ini"
     if (Test-Path $reshadeIni) {
         $lines = Get-Content $reshadeIni
-        $kept = $lines | Where-Object { $_ -notmatch '^IntermediateCachePath=' }
+        $kept = $lines | Where-Object {
+            $_ -notmatch '^IntermediateCachePath=' -and
+            -not ($_ -match '^(Effect|Texture)SearchPaths=' -and $_ -match '[A-Za-z]:\\Users\\')
+        }
         if ($kept.Count -ne $lines.Count) {
             Set-Content $reshadeIni $kept -Encoding ASCII
-            Write-Host "ReShade.ini: dropped IntermediateCachePath so ReShade uses the player's temp folder"
+            Write-Host "ReShade.ini: dropped $($lines.Count - $kept.Count) key(s) carrying this machine's paths; the launcher sets them per machine at launch"
         }
     }
     $leaks = Get-ChildItem $dest -Recurse -Include *.ini, *.conf -File |
