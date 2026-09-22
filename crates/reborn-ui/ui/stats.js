@@ -1,5 +1,6 @@
 // Local captures contain both teams. Do not infer the user's side or wins.
 import { call, el, markCurrent, partial, reason, refusal, wireCoreFold } from "./shell.js";
+import { playerTeamIndex } from "./stats-teams.js";
 
 const state = {};
 const PAGE_SIZE = 6;
@@ -143,7 +144,7 @@ function totalsTable(game) {
 }
 
 function playersTable(game, side, category) {
-  const list = (game.players || []).filter(player => player.side === side);
+  const list = (game.players || []).filter(player => playerTeamIndex(game, player) === side);
   if (!list.length) return el("p", { class: "stats-detail-empty", text: "Player stats were not recorded for this team." });
   const columns = category === "offense"
     ? [["Passing TD", "pass_td"], ["Rushing TD", "rush_td"], ["Receiving TD", "rec_td"], ["Fumbles", "fumbles"]]

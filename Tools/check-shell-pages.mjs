@@ -74,7 +74,9 @@ const SHELL = readFileSync("crates/reborn-ui/ui/shell.js", "utf8").replaceAll("e
 // notices.js is the one other shared module a page imports; inlined the
 // same way, after shell.js, with its own shell import dropped.
 const NOTICES = readFileSync("crates/reborn-ui/ui/notices.js", "utf8").replaceAll("export ", "").replace(/^import .*from ['"]\.\/shell\.js['"];\r?\n/m, "");
-const IMPORT_LINE = /^import .*from ['"]\.\/(shell|notices)\.js['"];\r?\n/gm;
+// stats-teams.js (the Stats page's team lookup) imports nothing, so it inlines as is.
+const STATS_TEAMS = readFileSync("crates/reborn-ui/ui/stats-teams.js", "utf8").replaceAll("export ", "");
+const IMPORT_LINE = /^import .*from ['"]\.\/(shell|notices|stats-teams)\.js['"];\r?\n/gm;
 
 async function loadPage(file, answers, mode) {
   const calls = [];
@@ -94,7 +96,7 @@ async function loadPage(file, answers, mode) {
   byId["screen"] = fakeEl("div#screen");
   const src = readFileSync(file, "utf8").replace(IMPORT_LINE, "");
   // A fresh module each time: a cache-busting comment on the data: URL.
-  const mod = SHELL + "\n" + NOTICES + "\n" + src + `\n// ${file} ${mode} ${Math.random()}`;
+  const mod = SHELL + "\n" + NOTICES + "\n" + STATS_TEAMS + "\n" + src + `\n// ${file} ${mode} ${Math.random()}`;
   await import("data:text/javascript;base64," + Buffer.from(mod).toString("base64"));
   await tick(); await tick(); await tick();
   return { calls, screen: byId["screen"] };
@@ -113,7 +115,7 @@ async function loadPageDriven(file, invoke) {
   global.window = { addEventListener() {}, __TAURI__: { core: { invoke } } };
   byId["screen"] = fakeEl("div#screen");
   const src = readFileSync(file, "utf8").replace(IMPORT_LINE, "");
-  const mod = SHELL + "\n" + NOTICES + "\n" + src + `\n// ${file} driven ${Math.random()}`;
+  const mod = SHELL + "\n" + NOTICES + "\n" + STATS_TEAMS + "\n" + src + `\n// ${file} driven ${Math.random()}`;
   await import("data:text/javascript;base64," + Buffer.from(mod).toString("base64"));
   await tick(); await tick(); await tick();
   return {
