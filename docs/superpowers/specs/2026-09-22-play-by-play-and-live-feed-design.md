@@ -292,9 +292,10 @@ Every rule runs in the backend on every game and in the plan's tests.
 | `0x800B15FC` | event allocator |
 | `0x800B1508` | event commit |
 
-**Spike artifacts** (session `3630a78c` scratchpad)
+**Spike artifacts** (preserved in `nflstreet2_clean\Stat Tracking\play-by-play-spike\`)
 - `re/`: disassembly and notes
-- `pbp/pbpwatch.py`: the probe
-- `pbp/decode.py`, `pbp/report.py`: the decoders
-- `pbp/G1.pbp.log`, `G1.capture.json`: the corpus game
+- `pbpwatch.py`: the probe
+- `decode.py`, `report.py`: the decoders
+- `G1.pbp.log`, `G1.capture.json`: the corpus game (human play)
+- `P1.pbp.log`: the harness runs
 - The human-readable report is on Adam's Desktop: `Falcons vs Giants - Play-by-Play (2026-09-22).txt`
