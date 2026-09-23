@@ -192,6 +192,24 @@ game page, career and season totals, leaderboards — excludes all player and te
 R1 (which compares against the game's own totals, which DO include them) keeps checking the capture itself. Our box
 score can therefore differ from NFL Street's own end-of-game screen by exactly the conversion stats; that is intended.
 
+## 6b. Stat catalogue requested by Adam (2026-09-23)
+
+Computed in the backend/views from recorded plays (conversion plays excluded per §6a):
+- **Exact now:** yards after catch (`cycg` per catch), QB pass-YAC (sum over his completions), air yards (pass yds − YAC),
+  yards per carry, longest rush/catch/pass (`Nlug`/`Lrcg`/`Nlag`; season = max), completion %, YPA, TD%, INT%,
+  **RTG** (NFL passer rating: four components each clamped to [0, 2.375], ((a+b+c+d)/6)·100; a=(Cmp/Att−0.3)·5,
+  b=(Yds/Att−3)·0.25, c=TD/Att·20, d=2.375−INT/Att·25).
+- **Pending one video-verified session:** broken tackles (`tbug`), yards after contact (`hyug`), pass
+  breakups/deflections (actor of the incompletion event 0x15 when on defence), targets (completions + INTs + 0x15 actor
+  when on offence; the pass event carries no intended receiver, so untouched incompletions have no target).
+- **Street QBR (staged):** EPA per play from a Street-specific expected-points model (down, distance, yard line from the
+  per-field first-down lines — RE-2b) fitted on recorded games; credit split QB/receiver by air yards vs YAC and
+  pressure; garbage-time down-weighting by score margin; opponent adjustment by league defensive strength; logistic
+  scaling to 0–100 (50 = average). Meaningful after ~100+ recorded games; RTG is exact from day one.
+- **Public "How yards work" page** (published once the pending stats are verified): yards are the game's own numbers,
+  from line of scrimmage to where the carrier is stopped; passing = receiving yards on the catch incl. YAC; air yards =
+  pass yds − YAC; returns from the change of possession; conversion tries never count; pitches credit the game's rusher.
+
 ## 7. Correctness
 
 Every rule runs in the backend on every game and in the plan's tests.
