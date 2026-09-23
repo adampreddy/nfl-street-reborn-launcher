@@ -210,6 +210,37 @@ Computed in the backend/views from recorded plays (conversion plays excluded per
   from line of scrimmage to where the carrier is stopped; passing = receiving yards on the catch incl. YAC; air yards =
   pass yds − YAC; returns from the change of possession; conversion tries never count; pitches credit the game's rusher.
 
+## 6c. Views, revised (Adam, 2026-09-23) — supersedes §6's live page, overlay and Discord bullets
+
+**Dropped:** the OBS overlay mode (`?overlay=1`).
+
+**Broadcast scope:** every running online matchmaking match, ranked and casual.
+
+**Backend (plan 4a)**
+- A public list of matches in progress. It includes each player's Discord name and avatar URL, the teams, the score and the game number. It never includes `host_code`.
+- The live snapshot and stream carry player names, team names, a running score and, once a game is recorded, its `game_id`.
+- Drive summaries: plays, yards and result per possession. Final values come only from `verified` games; live drives are provisional.
+- A web game page at `/live/<match>`, served by the backend as plain HTML/JS with a strict CSP.
+  - During the match: a scoreboard, down & distance, play-by-play (newest first, disputed plays marked), and box score and drives tabs.
+  - After the game, the same URL is the permanent game page.
+
+**Discord (plan 4b): a new, separate bot**, with its own app, token and repo, not the bug bot and not the backend.
+- One embed per match in a configured channel. It is edited as plays land, at most about once every 2 s.
+- Buttons: Back, Next, Live, Box score, Drives, Full game (the web page). A button press answers with a private (ephemeral) view for the presser, so the shared message never changes because of one viewer.
+- At the final whistle the embed becomes the final score, with a note if the game is held.
+
+**Launcher (plan 4c)**
+- A "Live now" list on the Online page.
+- A native match view (plays, box score, drives) drawn like the Stats page, with its data fetched through Rust commands, so the launcher CSP stays closed.
+- "Watch on web" opens the web page in the browser. `open_website` must allow the API origin's `/live/` path.
+
+## 6d. What the build settled differently from §5 (2026-09-23)
+- **Plays stay outside the capture wire hash.** The backend compares plays with its own `playsHash` (R4), which leaves out `t_ms`, `session`, `game_no` and `attempt`. It keeps `summary`.
+- **Live transport:** any 2xx answer is final, `dropped` included. Transport failures, 429 and 5xx are resent in order. Any other 4xx drops that one play. A 401 stops the feed only when the body is the server's own `ok:false`.
+- **Game numbering:** each play line carries `game_no` and `attempt`. A session with no human play uses up neither. The launcher maps `game_no` to the match's `game_seq` per Dolphin process, and a restarted attempt is not streamed.
+- **Result size:** the `/v1/results` body limit is 4 MB, so a capture can carry a long game's plays.
+- **Deliberately not built:** a failed check does not hold the game (it withdraws only the box score), and `play.status` never becomes `final`.
+
 ## 7. Correctness
 
 Every rule runs in the backend on every game and in the plan's tests.
