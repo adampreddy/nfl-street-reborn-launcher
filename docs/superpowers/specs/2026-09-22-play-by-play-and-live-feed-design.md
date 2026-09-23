@@ -184,6 +184,14 @@ Endpoints:
 
 **Career** (M3): per-user and per-player totals and leaderboards, from `player_game_stat` rows of accepted games only.
 
+## 6a. Conversion tries never count toward stats (Adam, 2026-09-23)
+
+A conversion try (1-point from 5 yards, 2-point from 10) counts for the SCORE only. Every stat aggregate — box score,
+game page, career and season totals, leaderboards — excludes all player and team stat changes from conversion plays
+(`summary.kind == "conversion"`). The play record still stores them raw and they still appear in the play-by-play, so
+R1 (which compares against the game's own totals, which DO include them) keeps checking the capture itself. Our box
+score can therefore differ from NFL Street's own end-of-game screen by exactly the conversion stats; that is intended.
+
 ## 7. Correctness
 
 Every rule runs in the backend on every game and in the plan's tests.
