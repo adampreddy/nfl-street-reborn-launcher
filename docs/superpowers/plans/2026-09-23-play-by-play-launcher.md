@@ -40,6 +40,13 @@ Why this launcher base: `main` has no matchmaking at all. `feat/matchmaking-beta
 - Never post a play with `human_sides == 0`. `-1` (unknown) is posted; the backend treats only 0 as "no human".
 - Rust files stay LF (`.gitattributes` `* text=auto eol=lf`). Source-scanning tests break on CRLF.
 - Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Light during netplay (Adam, 2026-09-23: "make sure this isn't too resource demanding during netplay").** The live feed must never compete with Dolphin:
+  - One tick per second at most.
+  - A tick with no new plays does only a directory listing and one file-size check per session file: no file reads and no JSON parsing.
+  - New bytes are read from the saved offset, at most 16 KB at a time, never the whole file.
+  - At most 20 posts per tick.
+  - No work while no matchmaking match is running.
+  - Dolphin's per-frame path gains nothing beyond Task 1's integer bookkeeping once per session.
 - Nothing in this plan pushes, merges, builds an installer, publishes, or deploys. Those are separate steps that need Adam's approval.
 
 ## Review Focus
@@ -49,6 +56,7 @@ Why this launcher base: `main` has no matchmaking at all. `feat/matchmaking-beta
 3. **Session file names sort wrong as text:** `20260923-101500-10` must come after `-2` (Task 4 test `session_files_sort_by_stamp_then_numeric_counter`).
 4. **The server is down for a minute.** Nothing is skipped, the backoff grows to at most 30 s, and order is kept when it comes back (Task 5 test `transport_failure_keeps_the_play_and_backs_off`).
 5. **A restarted game or a Dolphin relaunch in a best-of-3.** The same game gets the same `game_seq` on both PCs, and a restarted attempt is not streamed over the first (Task 1 counter tests; Task 5 tests `restarted_attempt_is_not_posted` and `files_keep_the_game_base_they_were_first_seen_with`).
+6. **Cost while a game is running.** A caught-up reader checked 1,000 times on a 500-play session file stays well under 100 ms (500 ms in a debug build), because it reads no file bytes when nothing is new (Task 4 test `caught_up_checks_are_cheap`).
 
 ---
 
@@ -239,29 +247,30 @@ A finished capture now carries `plays[]`. The G4 fixture is 190 KB for 44 plays,
 - Test: `test/results.test.js` (add one test)
 
 - [ ] **Step 1: Write the failing test.** In `test/results.test.js`, edit the existing test `"the router over HTTP: an oversized body is 413, a non-JSON body is 400"` (around line 133):
-  - Change `"x".repeat(600 * 1024)` to `"x".repeat(2100 * 1024)`, so it is still over the new limit.
+  - Change `"x".repeat(600 * 1024)` to `"x".repeat(4200 * 1024)`, so it is still over the new limit.
   - Directly after the `big` assertions, add:
 
 ```js
-    // A long game's plays: 1.5 MB is under the limit, so the body is read and the request reaches auth
+    // A long game's plays: 3 MB is under the limit, so the body is read and the request reaches auth
     // (no token here -> 401), instead of being refused as too large.
     const long = await fetch(`${base}/v1/results`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pad: "x".repeat(1500 * 1024) }),
+      body: JSON.stringify({ pad: "x".repeat(3000 * 1024) }),
     });
     assert.notEqual(long.status, 413);
     assert.equal(long.status, 401);
 ```
 
-- [ ] **Step 2: Run it.** `npm test`. Expected: this test FAILS with `413 !== 413` on the `long` assertion. (Under the 512 KB limit, the 2,100 KB case already passed.)
+- [ ] **Step 2: Run it.** `npm test`. Expected: this test FAILS with `413 !== 413` on the `long` assertion. (Under the 512 KB limit, the 4,200 KB case already passed.)
 
 - [ ] **Step 3: Implement.** `src/results.js:11`:
 
 ```js
-// A capture now carries its plays (up to 400 x 16 KB are accepted, ingest.js); 2 MB holds a long game's
-// plays with room to spare. The per-play and play-count caps, not this, bound what is stored.
-export const MAX_BODY_BYTES = 2 * 1024 * 1024;
+// A capture now carries its plays (up to 400 x 16 KB are accepted, ingest.js); 4 MB holds even a very long
+// game's plays with room to spare (Adam: "make the size limit bigger"). The per-play and play-count caps,
+// not this, bound what is stored.
+export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 ```
 
 - [ ] **Step 4: Run.** `npm test`. Expected: all pass (baseline 437, plus 1).
@@ -270,7 +279,7 @@ export const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 ```bash
 git add src/results.js test/results.test.js
-git commit -m "Results: 2 MB body limit, so a capture can carry a long game's plays
+git commit -m "Results: 4 MB body limit, so a capture can carry a long game's plays
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -354,7 +363,7 @@ These calls match the base branch (`StatsQueue::open_at` stats.rs:1787, `ingest_
 - [ ] **Step 2: Run.** `cargo test -p reborn-core --test capture_plays`. Expected: `a_long_game_with_plays_fits_the_payload_cap` FAILS under the 512 KB cap. The Live-folder assertion fails if `capture_folders_on_disk` sweeps `Live` as an unknown folder. Record which tests pass as-is: they are guarantees, and they stay.
 
 - [ ] **Step 3: Implement.**
-  - `stats.rs:86`: `pub const MAX_PAYLOAD_BYTES: usize = 2 * 1024 * 1024;` The comment should say this matches the backend's 2 MB `/v1/results` limit (backend Task 2), because a capture carries its plays.
+  - `stats.rs:86`: `pub const MAX_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;` The comment should say this matches the backend's 4 MB `/v1/results` limit (backend Task 2), because a capture carries its plays.
   - `capture_folders_on_disk()`: skip a subfolder named `Live` (Dolphin's live play lines, which are never captures). Add a named constant, `pub const LIVE_PLAYS_DIR: &str = "Live";`, next to `DOLPHIN_CAPTURE_DIR`.
 
 - [ ] **Step 4: Run.** `cargo test -p reborn-core`. Expected: all pass.
@@ -363,7 +372,7 @@ These calls match the base branch (`StatsQueue::open_at` stats.rs:1787, `ingest_
 
 ```bash
 git add crates/reborn-core/src/stats.rs crates/reborn-core/tests/capture_plays.rs crates/reborn-core/tests/fixtures/captures-pbp/g4-vikings-bengals.json
-git commit -m "Stats: a capture carries its plays (2 MB cap, plays outside the wire hash, Live folder is not a capture)
+git commit -m "Stats: a capture carries its plays (4 MB cap, plays outside the wire hash, Live folder is not a capture)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -523,6 +532,22 @@ mod tests {
     }
 
     #[test]
+    fn caught_up_checks_are_cheap() {
+        let d = tempfile::tempdir().unwrap();
+        let mut c = Cursor::begin("m1", d.path());
+        let f = "20260923-100000-1.plays.jsonl";
+        let big: String = (1..=500).map(|i| line(i, 1, 1, 3)).collect();
+        append(d.path(), f, &big);
+        c.advance(f, big.len() as u64);
+        let t = std::time::Instant::now();
+        for _ in 0..1000 {
+            assert_eq!(c.next(d.path()), Next::Nothing);
+        }
+        let limit = if cfg!(debug_assertions) { 500 } else { 100 };
+        assert!(t.elapsed() < std::time::Duration::from_millis(limit), "{:?}", t.elapsed());
+    }
+
+    #[test]
     fn load_of_a_missing_or_corrupt_cursor_is_none() {
         let state = tempfile::tempdir().unwrap();
         assert!(Cursor::load(&state.path().join("nope.json")).is_none());
@@ -551,6 +576,32 @@ const SUFFIX: &str = ".plays.jsonl";
 
 pub fn live_dir(user_dir: &Path) -> PathBuf {
     user_dir.join(crate::stats::DOLPHIN_CAPTURE_DIR).join(crate::stats::LIVE_PLAYS_DIR)
+}
+
+/// Up to `max` bytes of `path` starting at `from`.
+fn read_from(path: &Path, from: u64, max: u64) -> Option<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    f.seek(SeekFrom::Start(from)).ok()?;
+    let mut buf = Vec::new();
+    f.take(max).read_to_end(&mut buf).ok()?;
+    Some(buf)
+}
+
+/// Offset just past the first newline at or after `from`, reading 64 KB at a time (only for an over-long line).
+fn newline_after(path: &Path, from: u64) -> Option<u64> {
+    let mut at = from;
+    loop {
+        let chunk = read_from(path, at, 64 * 1024)?;
+        if chunk.is_empty() {
+            return None;
+        }
+        if let Some(nl) = chunk.iter().position(|b| *b == b'
+') {
+            return Some(at + nl as u64 + 1);
+        }
+        at += chunk.len() as u64;
+    }
 }
 
 /// `<YYYYMMDD-HHMMSS>-<n>`: the stamp sorts as text, the per-process counter `n` must sort as a number
@@ -632,20 +683,29 @@ impl Cursor {
     pub fn next(&self, live_dir: &Path) -> Next {
         let files: Vec<String> = session_files(live_dir).into_iter().filter(|f| !self.baseline.contains(f)).collect();
         for (i, file) in files.iter().enumerate() {
-            let Ok(bytes) = std::fs::read(live_dir.join(file)) else { continue };
-            let from = self.done.get(file).copied().unwrap_or(0) as usize;
-            if from >= bytes.len() {
+            let path = live_dir.join(file);
+            let from = self.done.get(file).copied().unwrap_or(0);
+            // Cheap first: a caught-up file costs one size check and no read. This runs every second during netplay.
+            let Ok(len) = std::fs::metadata(&path).map(|m| m.len()) else { continue };
+            if from >= len {
                 continue;
             }
-            let rest = &bytes[from..];
+            // Read only what is new, at most one maximum line plus its newline.
+            let Some(rest) = read_from(&path, from, MAX_LINE_BYTES as u64 + 2) else { continue };
             let Some(nl) = rest.iter().position(|b| *b == b'\n') else {
+                if rest.len() > MAX_LINE_BYTES {
+                    // Over-long line: skip to just past its newline once it has one.
+                    if let Some(end) = newline_after(&path, from) {
+                        return Next::Skip { file: file.clone(), end, why: "play line over 16 KB" };
+                    }
+                }
                 // Dolphin may still be writing this line. Once a newer session exists, it never will.
                 if i + 1 < files.len() {
-                    return Next::Skip { file: file.clone(), end: bytes.len() as u64, why: "unfinished line from an ended session" };
+                    return Next::Skip { file: file.clone(), end: len, why: "unfinished line from an ended session" };
                 }
                 return Next::Nothing;
             };
-            let end = (from + nl + 1) as u64;
+            let end = from + nl as u64 + 1;
             let text = &rest[..nl];
             if text.len() > MAX_LINE_BYTES {
                 return Next::Skip { file: file.clone(), end, why: "play line over 16 KB" };
@@ -674,7 +734,7 @@ impl Cursor {
 
 `std::io::Error::other` needs Rust 1.74 or later. If the workspace's toolchain is older, use `std::io::Error::new(std::io::ErrorKind::Other, e)`.
 
-- [ ] **Step 4: Run.** `cargo test -p reborn-core live_plays`. Expected: 9 PASS. Then run `cargo test -p reborn-core`. Expected: all pass.
+- [ ] **Step 4: Run.** `cargo test -p reborn-core live_plays`. Expected: 10 PASS. Then run `cargo test -p reborn-core`. Expected: all pass.
 
 - [ ] **Step 5: Commit.**
 
@@ -1077,7 +1137,7 @@ impl LivePoster {
 }
 ```
 
-- [ ] **Step 4: Run.** `cargo test -p reborn-core live_plays`. Expected: all 20 PASS. Then run `cargo test -p reborn-core`. Expected: all pass. If `backoff_never_exceeds_thirty_seconds` counts differently because of the exact millisecond boundaries, adjust only the *timestamps* in the test, never the 30 s cap.
+- [ ] **Step 4: Run.** `cargo test -p reborn-core live_plays`. Expected: all 21 PASS. Then run `cargo test -p reborn-core`. Expected: all pass. If `backoff_never_exceeds_thirty_seconds` counts differently because of the exact millisecond boundaries, adjust only the *timestamps* in the test, never the 30 s cap.
 
 - [ ] **Step 5: Commit.**
 
@@ -1216,6 +1276,11 @@ fn live_plays_loop(platform: Platform) {
             }
         }
         let Some((_, poster)) = current.as_mut() else { continue };
+        // Most seconds of a game have no new play: stop at the cheap size check, before touching the
+        // credential vault or the network.
+        if poster.caught_up() {
+            continue;
+        }
         let (Ok(Some(token)), Ok(origin)) = (reborn_core::identity::token(&platform), reborn_core::identity::origin(&platform)) else { continue };
         let r = poster.tick(http.as_ref(), &origin, &token, now);
         if r.posted + r.dropped + r.skipped > 0 || r.stopped.is_some() {
