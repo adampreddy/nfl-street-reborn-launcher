@@ -41,7 +41,7 @@
   const needs=make('section','controller-needs-setup');needs.setAttribute('role','alert');needs.hidden=true;
   const needsText=make('p'),needsStart=make('button','primary','Set up this controller');needsStart.type='button';needs.append(make('strong',null,'This controller needs a one-time setup'),needsText,needsStart);
   let guiding=false;
-  const mappingNote=make('p','mapping-guidance','B maps to B. X maps to X. Older reversed mappings need to be corrected.');
+  const mappingNote=make('p','mapping-guidance','Buttons match their position on your controller: the bottom button is A.');
   // First run: the standard layout is right for nearly everyone, so the
   // grid of bindings hides behind one line until someone asks for it.
   // Adam, 2026-09-11: "The initial controller remapping sucks and is a PIA."

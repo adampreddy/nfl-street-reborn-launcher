@@ -115,6 +115,11 @@ struct DeviceReport {
     /// How the list was obtained, so the interface never implies more certainty
     /// than it has.
     source: &'static str,
+    /// Which pad each player uses this session: the saved choices where their
+    /// pads are connected, and every other connected pad on the first free
+    /// player. None when nothing was ever saved (the page orders by primary).
+    /// See `reborn_core::session::effective_slots`, which the launch uses too.
+    effective_slots: Option<[Option<String>; 4]>,
 }
 
 #[derive(Debug, Serialize)]
@@ -192,7 +197,14 @@ fn to_report(scan: &Enumeration, source: &'static str) -> DeviceReport {
             .map(|(b, why)| format!("{}: {}", b.source(), why))
             .collect(),
         source,
+        effective_slots: saved_slots().map(|slots| reborn_core::session::effective_slots(scan, &slots)),
     }
+}
+
+fn saved_slots() -> Option<[Option<String>; 4]> {
+    let p = Platform::detect();
+    let file = reborn_core::settings::settings_path(&p).ok()?;
+    reborn_core::settings::Settings::load(&file).ok()?.controller_slots
 }
 
 #[tauri::command]

@@ -77,3 +77,39 @@ fn a_recognised_sdl_pad_maps_itself_completely_and_never_stops_play() {
     assert!(dead.is_empty(), "dead on a recognised SDL pad: {dead:?}");
     assert!(!blocks_play(&dead));
 }
+
+fn slots(list: [Option<&str>; 4]) -> [Option<String>; 4] {
+    list.map(|s| s.map(String::from))
+}
+
+#[test]
+fn a_ps_player_saved_on_wginput_keeps_player_one_after_the_runtime_moves_the_pad_to_sdl() {
+    let scan = parse_device_list("DInput/0/Keyboard Mouse\nSDL/0/PS5 Controller");
+    let saved = slots([Some("WGInput/0/PS5 Controller"), None, None, None]);
+    assert_eq!(
+        reborn_core::session::effective_slots(&scan, &saved),
+        slots([Some("SDL/0/PS5 Controller"), None, None, None])
+    );
+    let (_, assignments) = build_gcpad_for_slots(&scan, &[], None, Some(&saved)).unwrap();
+    assert_eq!(assignments, [(1, "SDL/0/PS5 Controller".to_string())]);
+}
+
+#[test]
+fn a_connected_saved_pad_keeps_its_player_and_a_new_pad_takes_the_next_free_one() {
+    let scan = parse_device_list("SDL/0/PS5 Controller\nXInput/0/Gamepad");
+    let saved = slots([None, Some("XInput/0/Gamepad"), None, None]);
+    assert_eq!(
+        reborn_core::session::effective_slots(&scan, &saved),
+        slots([Some("SDL/0/PS5 Controller"), Some("XInput/0/Gamepad"), None, None])
+    );
+}
+
+#[test]
+fn an_asleep_second_pad_keeps_its_slot_when_no_other_pad_is_waiting() {
+    let scan = parse_device_list("XInput/0/Gamepad");
+    let saved = slots([Some("XInput/0/Gamepad"), Some("SDL/0/PS5 Controller"), None, None]);
+    assert_eq!(
+        reborn_core::session::effective_slots(&scan, &saved),
+        slots([Some("XInput/0/Gamepad"), None, None, None])
+    );
+}

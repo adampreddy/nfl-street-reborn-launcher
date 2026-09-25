@@ -1628,8 +1628,41 @@ pub fn leave_standing_pad_file(pad_path: &Path) -> std::io::Result<bool> {
 }
 
 /// Explicit player slots stay fixed even when a controller disconnects.
+/// Which pad each player uses THIS session.
+///
+/// Saved slots are what the player chose, and a chosen pad that is connected
+/// keeps its player. They are not a lock: a connected pad nobody has claimed
+/// takes the first player whose slot is empty or whose pad is not here. The
+/// player with a PS5 today and an Xbox pad yesterday, the pad that reconnected
+/// under another name, every PlayStation pad after runtime 1.2.7 moved it from
+/// `WGInput/0/...` to `SDL/0/...`: each of those used to leave Player 1
+/// "Disconnected" beside a live pad until somebody picked it from a list.
+pub fn effective_slots(scan: &Enumeration, slots: &[Option<String>; 4]) -> [Option<String>; 4] {
+    let pads: Vec<String> = scan.playable_pads().iter().map(|p| p.device_string()).collect();
+    let mut out: [Option<String>; 4] = Default::default();
+    for (i, slot) in slots.iter().enumerate() {
+        if let Some(device) = slot {
+            if pads.contains(device) && !out.iter().flatten().any(|d| d == device) {
+                out[i] = Some(device.clone());
+            }
+        }
+    }
+    let spare: Vec<String> = pads.into_iter().filter(|d| !out.iter().flatten().any(|o| o == d)).collect();
+    let mut spare = spare.into_iter();
+    for entry in out.iter_mut() {
+        if entry.is_none() {
+            match spare.next() {
+                Some(device) => *entry = Some(device),
+                None => break,
+            }
+        }
+    }
+    out
+}
+
 pub fn build_gcpad_for_slots(scan: &Enumeration, saved: &[ControllerProfile], primary: Option<&str>, slots: Option<&[Option<String>;4]>) -> Option<(String, Vec<(u8,String)>)> {
     let Some(slots)=slots else { return build_gcpad_for_player(scan,4,saved,primary); };
+    let slots=&effective_slots(scan,slots);
     let pads=scan.playable_pads();let mut used=std::collections::HashSet::new();
     let mut profiles=Vec::new();let mut assignment=Vec::new();
     for (index,device) in slots.iter().enumerate(){

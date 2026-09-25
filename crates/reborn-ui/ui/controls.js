@@ -16,7 +16,9 @@ async function refresh(){
   const [devices,assigned,current,options]=await Promise.allSettled([call('devices',{runtime:state.runtime}),call('controller_slots'),call('controls_current'),call('controls_options',{runtime:state.runtime})]);
   if(devices.status==='rejected')throw devices.reason;if(assigned.status==='rejected')throw assigned.reason;
   state.pads=devices.value?.pads||[];state.partial=devices.value?.complete===false;
-  const slots=assigned.value?.slots;
+  // The backend answers which pad each player uses THIS session, the same rule the launch uses:
+  // a connected pad nobody claimed fills the first free player, so nobody picks from a list.
+  const slots=devices.value?.effective_slots||assigned.value?.slots;
   if(Array.isArray(slots))state.slots=slots.slice(0,4);else{const pads=[...state.pads].sort((a,b)=>Number(b.device_string===assigned.value?.primary)-Number(a.device_string===assigned.value?.primary));state.slots=Array.from({length:4},(_,i)=>pads[i]?.device_string||null);}
   state.current=current.status==='fulfilled'?current.value:null;state.options=options.status==='fulfilled'?options.value:[];
  }catch(e){problem=reason(e);}finally{busy=false;draw();}
@@ -37,11 +39,11 @@ function draw(){
  const scan=el('button',{type:'button',id:'scan-pads',text:'Scan again',onclick:refresh});
  panel.append(el('div',{class:'player-device'},el('label',{for:'player-device',text:'Input device'}),select,scan));
  if(device&&connected(device)&&window.createSetupController){workspace=window.createSetupController({device,runtime:state.runtime,onBusy:lock,layout:'players',singleDevice:state.pads.length===1});panel.append(workspace);}
- else panel.append(el('div',{class:'player-empty'},el('strong',{text:device?'Controller disconnected':`Connect a controller for Player ${active+1}`}),el('p',{text:device?'Reconnect it and scan again. This player slot and its mapping are kept for you.':'Connect your controller, then choose it from the input list above.'})));
+ else panel.append(el('div',{class:'player-empty'},el('strong',{text:device?'Controller disconnected':`Connect a controller for Player ${active+1}`}),el('p',{text:device?'Reconnect it and scan again. This player slot and its mapping are kept for you.':'Plug in or turn on a controller. It is picked up automatically.'})));
  const textures=el('select',{id:'player-textures','aria-label':'Button textures'});for(const option of state.options||[])textures.append(el('option',{value:option.slug,text:option.label}));textures.value=state.current?.profile||'gamecube';
  textures.addEventListener('change',async()=>{if(busy)return;lock(true);const previous=state.current?.profile;try{const result=await call('controls_set',{profile:textures.value,runtime:state.runtime});state.current={profile:textures.value};feedback.textContent=result.sync_note||'Button textures saved. They apply to all players.';}catch(e){textures.value=previous||'gamecube';feedback.textContent=reason(e);}finally{lock(false);}});
  panel.append(el('div',{class:'player-textures'},el('label',{for:'player-textures',text:'Button textures'}),textures,el('span',{text:'Shared by all four players.'})),feedback);
- const noticeHost=el('div',{class:'notices'},el('section',{class:'controller-mapping-note'},el('strong',{text:'B maps to B. X maps to X.'}),el('p',{text:'Older installs may have these reversed. Check the bindings below: B must use Button B, and X must use Button X. Only use the correction if they are reversed.'})));
+ const noticeHost=el('div',{class:'notices'});
  screen.replaceChildren(noticeHost,tabs,panel);
  const report=el('button',{type:'button',id:'record-controller-problem',text:'Record controller problem',disabled:!bridge,onclick:()=>{
   if(busy)return;workspace?.dispose?.();workspace=null;lock(true);
