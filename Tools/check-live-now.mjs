@@ -252,6 +252,38 @@ function check(what, ok, detail = "") {
   page.done();
 }
 
+// ---- 5b: 09-30 (Adam): no false CPU. CPU only with fewer human seats than sides (seatLayout, live-common.js) ----
+{
+  const base = (id, sides, seats) => ({
+    id, mode: "ranked", best_of: 1, series: [0, 0], started_at: "2026-09-24T00:00:00Z", seats, game_seq: 1, score: [7, 3], sides,
+    teams: [
+      { side: 0, tgid: 1, name: "Home", abbrev: "HOM", city: null, primary: "#112233", secondary: "#445566", logo_url: null, wordmark_url: null },
+      { side: 1, tgid: 2, name: "Away", abbrev: "AWY", city: null, primary: "#000000", secondary: "#ffffff", logo_url: null, wordmark_url: null },
+    ],
+  });
+  const two = [{ display_name: "Alpha", avatar_url: null }, { display_name: "Bravo", avatar_url: null }];
+  const run = async (match) => {
+    const invoke = async (cmd) => (cmd === "settings_paths" ? {} : cmd === "live_matches" ? [match] : Promise.reject(new Error(`no fake answer for ${cmd}`)));
+    const page = await loadLive(invoke);
+    const section = page.section();
+    const players = byClass(section, "live-players")[0];
+    const names = players ? byClass(players, "live-player-name").map((n) => n.textContent) : [];
+    const out = { names, t: text(section), note: byClass(section, "live-sides-note").map((n) => n.textContent) };
+    page.done();
+    return out;
+  };
+  const one = await run(base("33333333-3333-4333-8333-333333333331", [{ seat: null }, { seat: 0 }], two));
+  check("two seats, one side unmapped: the other seat has it, by side, never CPU",
+    JSON.stringify(one.names) === JSON.stringify(["Bravo", "Alpha"]) && !one.t.includes("CPU") && one.note.length === 0, JSON.stringify(one));
+  const none = await run(base("33333333-3333-4333-8333-333333333332", [{ seat: null }, { seat: null }], two));
+  check("two seats, neither side mapped: both players by seat, 'Sides not confirmed', never CPU",
+    JSON.stringify(none.names) === JSON.stringify(["Alpha", "Bravo"]) && !none.t.includes("CPU")
+      && JSON.stringify(none.note) === JSON.stringify(["Sides not confirmed"]), JSON.stringify(none));
+  const cpu = await run(base("33333333-3333-4333-8333-333333333333", [{ seat: null }, { seat: 0 }], [two[0]]));
+  check("one human seat: the unmapped side really is the CPU",
+    JSON.stringify(cpu.names) === JSON.stringify(["CPU", "Alpha"]), JSON.stringify(cpu));
+}
+
 // ---- 6: rows are keyed by match id, so an unchanged refresh never flickers ----
 {
   const invoke = async (cmd) => (cmd === "settings_paths" ? {} : cmd === "live_matches" ? FIXTURE.matches : Promise.reject(new Error(`no fake answer for ${cmd}`)));
@@ -443,18 +475,19 @@ function check(what, ok, detail = "") {
   page.done();
 }
 
-// ---- 13b: a real g5-shaped bug -- ports [-1, 0], a CPU side never borrows the other side's seat ----
+// ---- 13b: a real g5-shaped bug -- ports [-1, 0]. 09-30 (Adam): no false CPU -- with two human seats the unmapped
+// side is the OTHER seat (Jock), never "CPU" and never seat 0 twice ----
 {
   const mixed = JSON.parse(JSON.stringify(FIXTURE.matches[0]));
-  mixed.sides = [{ seat: null }, { seat: 0 }]; // side 0 (Giants) is CPU; side 1's (Colts) only human is seat 0, Adam
+  mixed.sides = [{ seat: null }, { seat: 0 }]; // side 1 (Colts) is seat 0, Adam; side 0 (Giants) is unmapped
   const invoke = async (cmd) => (cmd === "settings_paths" ? {} : cmd === "live_matches" ? [mixed] : Promise.reject(new Error(`no fake answer for ${cmd}`)));
   const page = await loadLive(invoke);
   const [row] = byClass(page.section(), "live-row");
   const names = byClass(row, "live-player-name").map((n) => n.textContent);
-  check("side 0 (CPU, no seat) shows CPU, side 1 shows seat 0's own name -- in that order, by side",
-    names.join(",") === "CPU,Adam", names.join(","));
-  check("Jock's name never appears (seat 1 is not part of this game)", !text(row).includes("Jock"), text(row));
-  check("the CPU side still shows its own team and score", text(row).includes("Giants") && text(row).includes("Colts"), text(row).slice(0, 300));
+  check("side 0 (unmapped) is the other seat (Jock), side 1 is seat 0 (Adam) -- in that order, by side",
+    names.join(",") === "Jock,Adam", names.join(","));
+  check("two human seats: no CPU is claimed", !text(row).includes("CPU"), text(row));
+  check("both sides still show their own team", text(row).includes("Giants") && text(row).includes("Colts"), text(row).slice(0, 300));
   page.done();
 }
 

@@ -11,7 +11,7 @@
 // this feature.
 import { bridge, el, quietCall, reason } from './shell.js';
 import { inkFor } from './live-color.js';
-import { assetUrl, avatarSrc, makePoller } from './live-common.js';
+import { assetUrl, avatarSrc, makePoller, seatLayout } from './live-common.js';
 
 // The list changes slowly (a match starts or a score moves); 10 s keeps a LAN party of launchers
 // behind one address well inside the backend's rate limit.
@@ -77,15 +77,17 @@ function playerLine(seat, cpu) {
 }
 
 /**
- * Which seat sits under side `side`, laid out BY SIDE like the scoreboard above it: `sides[side].seat` when a real
- * (non-empty) `sides` array names one, else `{ cpu: true }` -- a side with no controller (CPU, a disconnect, or an
- * older runtime that sends no ports at all) never borrows the other side's seat. With no `sides` array at all,
- * this falls back to the seats by raw position, exactly as before ports existed.
+ * The two player lines, laid out BY SIDE like the scoreboard above them (side 0 first), decided by seatLayout
+ * (live-common.js, 09-30 Adam: no false "CPU"): "CPU" only when the match really has one (fewer human seats than
+ * sides); a two-seat match with one side unmapped gives it the other seat; a side never borrows the other side's
+ * seat. With neither side known the seats go by position, claiming no side, and `confirmed` is false. With no
+ * `sides` array at all, the seats by raw position, exactly as before ports existed.
  */
-function seatOfSide(seats, sides, side) {
-  if (!sides) return { seat: seats[side], cpu: false };
-  const idx = sides[side]?.seat;
-  return (idx === 0 || idx === 1) ? { seat: seats[idx], cpu: false } : { seat: null, cpu: true };
+function playersBySide(seats, sides) {
+  const { boxSide, seatOfBox, confirmed } = seatLayout(sides, seats.length);
+  const at = (box) => (seatOfBox[box] === null ? { seat: null, cpu: true } : { seat: seats[seatOfBox[box]], cpu: false });
+  if (!sides || !confirmed) return { lines: [at(0), at(1)], confirmed };
+  return { lines: [0, 1].map((side) => at(boxSide.indexOf(side))), confirmed };
 }
 
 function watchLink(match) {
@@ -106,10 +108,9 @@ function rowContent(match) {
   const score = Array.isArray(match.score) ? match.score : [0, 0];
   const seats = Array.isArray(match.seats) ? match.seats : [null, null];
   // Each player sits under the team they have (side 0 first, then side 1), so the names line up
-  // with the scoreboard above them; a side with no seat shows CPU rather than the other side's.
+  // with the scoreboard above them (playersBySide: CPU only when there really is one).
   const sides = Array.isArray(match.sides) && match.sides.length ? match.sides : null;
-  const s0 = seatOfSide(seats, sides, 0);
-  const s1 = seatOfSide(seats, sides, 1);
+  const { lines: [s0, s1], confirmed } = playersBySide(seats, sides);
   const gameNo = Number.isInteger(match.game_seq) ? match.game_seq : 1;
   const bestOf = Number.isInteger(match.best_of) ? match.best_of : 1;
   return [
@@ -121,8 +122,9 @@ function rowContent(match) {
       el('span', { class: 'live-game-no', text: `Game ${gameNo} of ${bestOf}` }),
       el('span', { class: 'live-mode', text: match.mode === 'ranked' ? 'Ranked' : 'Casual' })),
     el('div', { class: 'live-players' }, playerLine(s0.seat, s0.cpu), playerLine(s1.seat, s1.cpu)),
+    confirmed ? null : el('p', { class: 'live-sides-note', text: 'Sides not confirmed' }),
     watchLink(match),
-  ];
+  ].filter(Boolean);
 }
 
 // ---- the section, its keyed rows, and polling ----
