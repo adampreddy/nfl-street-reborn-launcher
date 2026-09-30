@@ -6175,6 +6175,16 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .setup(|app| {
+            if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                use tauri::window::{Effect, EffectsBuilder};
+                let effect = if std::env::var("SPIKE_EFFECT").as_deref() == Ok("acrylic") { Effect::Acrylic } else { Effect::Mica };
+                if let Err(e) = w.set_effects(EffectsBuilder::new().effect(effect).build()) {
+                    eprintln!("spike: set_effects failed: {e}");
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             // Already here.
             online_mm::mm_state,

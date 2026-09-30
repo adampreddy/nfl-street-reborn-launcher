@@ -220,3 +220,6 @@ button.write:hover:not(:disabled) {
 .missing {
   color: #ffb0b0;
 }
+
+html,body{background:rgba(18,19,23,.66)!important}
+body.shell .shell-nav,body.shell #nav,body.shell main,body.shell .app-header,body.shell .input-footer{background:rgba(18,19,23,.35)!important}
