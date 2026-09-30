@@ -38,6 +38,40 @@ export function sideOfSeats(sides) {
   return out;
 }
 
+/**
+ * Who sits in each header card (09-30, Adam: no false "CPU"). `sides` is by side (`[{ seat }, { seat }]`),
+ * `seatCount` the number of human seats. Returns `{ boxSide, seatOfBox, confirmed }`: boxSide[i] is the SIDE card i
+ * shows (null: none claimed), seatOfBox[i] the seat under it (null: the CPU). The same rule as the backend's
+ * live-render.js seatLayout and the Live bot's model.js:
+ *   - a card is the CPU only when there are fewer human seats than sides -- a matchmade game (two seats) has none;
+ *   - a seat whose side is known keeps its seat-number position on that side; with exactly one known and two
+ *     seats, the other seat has the other side (pigeonhole);
+ *   - with neither known, the seats show by position with no side claimed and `confirmed` false.
+ * No sides array at all (pre-ports data): the legacy raw-position layout, `confirmed` true (nothing was claimed).
+ */
+export function seatLayout(sides, seatCount) {
+  const humans = Math.max(0, Math.min(2, Number.isInteger(seatCount) ? seatCount : 0));
+  if (!Array.isArray(sides) || !sides.length) return { boxSide: [null, null], seatOfBox: [0, 1], confirmed: true };
+  const sideOf = sideOfSeats(sides);
+  const known = [0, 1].filter((i) => sideOf[i] === 0 || sideOf[i] === 1);
+  const human = (i) => (i < humans ? i : null);
+  if (!known.length) {
+    if (!humans) return { boxSide: [0, 1], seatOfBox: [null, null], confirmed: true };
+    return { boxSide: [null, null], seatOfBox: [human(0), human(1)], confirmed: false };
+  }
+  if (known.length === 1) {
+    const k = known[0];
+    const boxSide = [null, null];
+    const seatOfBox = [null, null];
+    boxSide[k] = sideOf[k];
+    boxSide[1 - k] = 1 - sideOf[k];
+    seatOfBox[k] = k;
+    seatOfBox[1 - k] = humans >= 2 ? 1 - k : null;
+    return { boxSide, seatOfBox, confirmed: true };
+  }
+  return { boxSide: [sideOf[0], sideOf[1]], seatOfBox: [0, 1], confirmed: true };
+}
+
 /** Which seat has each side: `[seatOfSide0, seatOfSide1]`; seat order `[0, 1]` when the sides are not known. */
 export function seatsBySide(sides) {
   const [s0, s1] = sideOfSeats(sides);

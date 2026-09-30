@@ -7,7 +7,7 @@
 // default origin (assetUrl) or from Discord's avatar CDN (avatarSrc) -- the two prefixes the launcher's CSP allows.
 import { el } from './shell.js';
 import { inkFor } from './live-color.js';
-import { assetUrl, avatarSrc, sideOfSeats } from './live-common.js';
+import { assetUrl, avatarSrc, sideOfSeats, seatLayout } from './live-common.js';
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const DASH = '–';
@@ -134,11 +134,11 @@ export function seatCard(i, seat, team, points, cpu) {
 /**
  * Laid out BY SIDE: side 0 and side 1 each always get a card, from `game.teams` and `game.score` (by side) -- a
  * side is never dropped for having no controller. A card's Discord seat is whichever seat maps to that side
- * (`sides[side].seat`); a side with no seat -- CPU, a disconnect, or an older runtime with no ports at all -- shows
- * "CPU", never another side's seat. When a real `sides` array names an actual seat for one of the two cards, that
- * card keeps its historical seat-number position (a seat's card never jumps left/right mid-match); a side left
- * without a claimed seat fills whatever position remains. With no `sides` array at all, cards fall back to the
- * snapshot's seats by raw position, exactly as before ports existed.
+ * (`sides[side].seat`), decided by seatLayout: "CPU" only when the match really has one (fewer human seats than
+ * sides); in a two-seat game an unknown side takes the other seat; with neither side known the seats show by
+ * position with no team claimed under a "Sides not confirmed" note -- never another side's seat. A seat whose side
+ * is known keeps its seat-number position (its card never jumps left/right mid-match). With no `sides` array at
+ * all, cards fall back to the snapshot's seats by raw position, exactly as before ports existed.
  */
 export function header(snap, game) {
   const match = snap.match ?? {};
@@ -146,30 +146,24 @@ export function header(snap, game) {
   const plays = playsOf(game);
   const sides = Array.isArray(game?.sides) ? game.sides : null;
   const hasSides = Boolean(sides && sides.length);
-  const sideOf = sideOfSeats(sides); // [side owning seat 0, side owning seat 1], each 0|1|null
-  const anySeatKnown = hasSides && sideOf.some((s) => s === 0 || s === 1);
   const sideScore = Array.isArray(game?.score) ? [num(game.score[0]), num(game.score[1])] : null;
   const hasAny = plays.length > 0 || Boolean(sideScore && (sideScore[0] || sideScore[1]));
 
-  // cardSide[i]: which SIDE the card at position i shows. seatOfCard[i]: which seats[] index sits under it (or
-  // null for CPU). With no sides array, both default to the legacy raw-position behaviour (team always unknown).
-  let cardSide = [null, null];
-  let seatOfCard = [0, 1];
-  if (hasSides) {
-    const claimed = new Set(sideOf.filter((s) => s === 0 || s === 1));
-    const leftover = [0, 1].filter((s) => !claimed.has(s));
-    let li = 0;
-    cardSide = [0, 1].map((i) => (sideOf[i] === 0 || sideOf[i] === 1) ? sideOf[i] : leftover[li++]);
-    seatOfCard = [0, 1].map((i) => (sideOf[i] === 0 || sideOf[i] === 1) ? i : null);
-  }
+  // cardSide[i]: which SIDE the card at position i shows (null: none claimed). seatOfCard[i]: which seats[] index
+  // sits under it (null: the CPU). See seatLayout (live-common.js).
+  const { boxSide: cardSide, seatOfBox: seatOfCard, confirmed } = seatLayout(sides, seats.length);
+  const anySeatKnown = hasSides && [0, 1].some((i) => (cardSide[i] === 0 || cardSide[i] === 1) && seatOfCard[i] !== null);
+  const seatAt = (i) => (seatOfCard[i] === null ? undefined : seats[seatOfCard[i]]);
+  const cpuAt = (i) => hasSides && seatOfCard[i] === null;
   // Unknown sides everywhere: no seat is credited with anything; the side-labelled line below carries the score.
   const pointsOf = (i) => (anySeatKnown && sideScore ? sideScore[cardSide[i]] : null);
 
   const root = el('div', { class: 'lv-header' });
   root.append(el('div', { class: 'lv-scoreboard' },
-    seatCard(0, seats[seatOfCard[0]], teamOf(game, cardSide[0]), pointsOf(0), hasSides && seatOfCard[0] === null),
+    seatCard(0, seatAt(0), teamOf(game, cardSide[0]), pointsOf(0), cpuAt(0)),
     el('span', { class: 'lv-vs', 'aria-hidden': 'true', text: anySeatKnown ? DASH : 'vs' }),
-    seatCard(1, seats[seatOfCard[1]], teamOf(game, cardSide[1]), pointsOf(1), hasSides && seatOfCard[1] === null)));
+    seatCard(1, seatAt(1), teamOf(game, cardSide[1]), pointsOf(1), cpuAt(1))));
+  if (!confirmed) root.append(el('p', { class: 'lv-sides-note', text: 'Sides not confirmed' }));
   if (!anySeatKnown && sideScore && hasAny) {
     const label = (side) => teamOf(game, side)?.name ?? `Side ${side + 1}`;
     root.append(el('p', { class: 'lv-side-score', text: `${label(0)} ${sideScore[0]} ${DASH} ${sideScore[1]} ${label(1)}` }));
