@@ -28,9 +28,9 @@ const contentRules = async (page) => {
   assert.doesNotMatch(body, /private/i, 'no "Private" on Profile');
   const results = await texts(page, '.m-res b');
   if (await page.locator('#history .m-list > .m-row:not(.m-hd)').count()) assert.ok(results.length > 0, 'match rows show their result letters');
-  assert.ok(results.every((t) => t === 'W' || t === 'L' || t === ''), 'results are W or L');
+  assert.ok(results.every((t) => t === 'W' || t === 'L' || t === 'Split' || t === ''), 'results are W, L or Split');
   // no ties: no record anywhere reads W–L–T
-  assert.doesNotMatch(body, /\b\d+–\d+–\d+\b/, 'records are W–L only, never a tie');
+  assert.doesNotMatch(body, /\b\d+[-–]\d+[-–]\d+\b/, 'records are W–L only, never a tie');
 };
 const NONE = 'No online matches to show yet.';
 // History rows keep their natural height (56px; a best of 3's games 40px): the card fills, never the rows (P4-24).
@@ -52,17 +52,20 @@ try {
     assert.deepEqual(await texts(page, '.pf-acts .btn'), ['Share profile', 'View on web']);
     assert.equal(await page.locator('#plays-as').count(), 1, 'the owner picks Plays as');
     const pic = await rect(page, '.pf-pic'), id = await rect(page, '.pf-id');
-    assert.equal(Math.round(pic.h), 104);
+    assert.equal(Math.round(pic.h), 78);
+    assert.deepEqual(await texts(page, '.pf-nums dt'), ['Record', 'Matches', 'Elo']);
+    assert.match(await page.locator('.pf-card').getAttribute('class'), /pf-strip/);
+    assert.equal(await page.locator('.pf-nums dd').first().evaluate((n) => getComputedStyle(n).fontFamily.includes('Anton NSR')), true, 'Anton numbers');
     assert.ok(Math.abs((pic.top + pic.bottom) / 2 - (id.top + id.bottom) / 2) < 2, 'the avatar is centred on the identity block');
     // the live card
     assert.equal(await page.locator('.pf-live .q').textContent(), 'Ranked · Game 2 of 3');
-    assert.equal(await page.locator('.pf-live strong').textContent(), '14 – 7');
-    assert.equal(await page.locator('.pf-live-bot > span').textContent(), 'vs Mikel · Series 1–0');
+    assert.equal(await page.locator('.pf-live strong').textContent(), '14 - 7');
+    assert.equal(await page.locator('.pf-live-bot > span').textContent(), 'vs Mikel · Series 1-0');
     const live = await rect(page, '.pf-live'), card = await rect(page, '.pf-card');
     assert.ok(live.top > card.top && live.bottom < card.bottom, 'the live card sits inside the profile card');
     // overview: three identical columns; big numbers on one line; the visuals end on one line
     assert.deepEqual(await texts(page, '.pf-ovh h2'), ['Elo', 'Record', 'Last 10 games']);
-    assert.deepEqual(await texts(page, '.pf-big'), ['1,184+16', '14–960.9%', '6–4+6.4']);
+    assert.deepEqual(await texts(page, '.pf-big'), ['1,184+16', '14-960.9%', '6-4+6.4']);
     assert.equal(await page.locator('.pf-ov').count(), 1, 'one glass panel');
     const bigSize = await page.locator('.pf-big > span').evaluateAll((ns) => [...new Set(ns.map((n) => getComputedStyle(n).fontSize))]);
     assert.deepEqual(bigSize, ['34px'], 'the big numbers are 34px');
@@ -73,13 +76,9 @@ try {
     const widths = await page.locator('.pf-ovc').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().width)));
     assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, `three identical columns: ${widths}`);
     assert.deepEqual(await texts(page, '.pf-bar-row > :first-child'), ['Ranked', 'Casual']);
-    assert.deepEqual(await texts(page, '.pf-bar-row b'), ['8–5', '6–4']);
-    // two columns: first cards start together and the columns end together; 40px section headers
-    const hl = await rect(page, '#history .m-list');
-    const first = await rect(page, '.pf-side > section:first-child > .glass');
-    const last = await rect(page, '.pf-side > section:last-child > .glass');
-    assert.ok(Math.abs(hl.top - first.top) < 1, `first cards start together: ${hl.top} vs ${first.top}`);
-    assert.ok(Math.abs(hl.bottom - last.bottom) < 1, `the columns end together: ${hl.bottom} vs ${last.bottom}`);
+    assert.deepEqual(await texts(page, '.pf-bar-row b'), ['8-5', '6-4']);
+    // one column (site restyle §10): Career / Leaderboard / Records sit under Match history
+    assert.ok((await rect(page, '.pf-side')).top > (await rect(page, '#history')).bottom - 1, 'one column at 1280 too');
     assert.deepEqual([...new Set(await page.locator('.sec-head').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().height)))], [40]);
     await rowsNatural(page, 'ten rows');
     const recH = await page.locator('#records .pf-rec:not([hidden])').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().height)));
@@ -105,8 +104,6 @@ try {
     assert.deepEqual(await rows.evaluateAll((ns) => ns.map((n) => n.dataset.key)), ['match-m-01', 'match-m-04']);
     assert.equal(await page.locator('#history .m-pager').count(), 0, 'one page: no pager');
     await rowsNatural(page, 'the Ranked filter');
-    const hl2 = await rect(page, '#history .m-list'), last2 = await rect(page, '.pf-side > section:last-child > .glass');
-    assert.ok(Math.abs(hl2.bottom - last2.bottom) < 1, `the card still meets the right column: ${hl2.bottom} vs ${last2.bottom}`);
     await page.evaluate(() => document.getElementById('history').scrollIntoView({ block: 'start' }));
     await page.screenshot({ path: path.join(out, 'profile-1280-ranked.png') });
     await page.getByRole('button', { name: 'All', exact: true }).click();
@@ -231,7 +228,7 @@ try {
       assert.equal(await b.textContent(), 'Show top 5');
       assert.equal(await b.evaluate((x) => document.activeElement === x), true, `${id}: focus stays on the button`);
     }
-    assert.equal(await page.locator('#h2h tbody tr').nth(0).locator('td').nth(3).textContent(), 'W 35–14', 'a one-game match shows its score');
+    assert.equal(await page.locator('#h2h tbody tr').nth(0).locator('td').nth(3).textContent(), 'W 35-14', 'a one-game match shows its score');
     assert.equal(await page.locator('#h2h tbody tr').nth(1).locator('td').nth(3).textContent(), 'W Sep 26', 'a series shows its date');
     await contentRules(page);
     assert.deepEqual(errors, []);
@@ -501,8 +498,6 @@ try {
     const { page, errors, close } = await openState(browser, srv.base, STATE, { data: { player_profile: p, player_profile_all: three } });
     await page.locator('.pf-card').waitFor();
     await rowsNatural(page, 'three matches');
-    const hl = await rect(page, '#history .m-list'), last = await rect(page, '.pf-side > section:last-child > .glass');
-    assert.ok(Math.abs(hl.bottom - last.bottom) < 1, `the card meets the right column: ${hl.bottom} vs ${last.bottom}`);
     await contentRules(page);
     assert.deepEqual(errors, []);
     await close();
@@ -531,25 +526,24 @@ try {
     const seen = [await key()];
     for (let i = 0; i < 8 && !String(seen.at(-1)).startsWith('match-'); i++) { await press(13); seen.push(await key()); }
     console.log(`pad walk: ${seen.join(' > ')}`);
-    // the card reads in order: Back, Plays as, Share profile, View on web (share before the live card), then the tabs
-    assert.deepEqual(seen.slice(0, 4), ['back', 'plays-as', 'share', 'web'], `Down reads the card in order: ${seen}`);
-    assert.ok(!seen.includes('live-feed') || seen.indexOf('share') < seen.indexOf('live-feed'), `Share comes before Live feed: ${seen}`);
-    assert.ok(['All', 'Ranked', 'Casual'].includes(seen[4]), `Down from View on web reaches the history tabs: ${seen}`);
+    // the card reads in order: Back, Plays as, Share profile, View on web, then the live card (a full-width row under
+    // the strip since the site restyle), then the tabs
+    assert.deepEqual(seen.slice(0, 5), ['back', 'plays-as', 'share', 'web', 'live-feed'], `Down reads the card in order: ${seen}`);
+    assert.ok(['All', 'Ranked', 'Casual'].includes(seen[5]), `Down from Live feed reaches the history tabs: ${seen}`);
     assert.equal(seen.at(-1), 'match-m-01', `Down then reaches the first match: ${seen}`);
     await press(12); await press(12); await press(12);
-    assert.equal(await key(), 'share', 'Up walks back through the card in order');
+    assert.equal(await key(), 'web', 'Up walks back through the live card into the card in order');
+    await press(12);
+    assert.equal(await key(), 'share', 'Up from View on web is Share profile');
     await press(15);
     assert.equal(await key(), 'web', 'Right from Share profile is View on web');
-    await press(15);
-    assert.equal(await key(), 'live-feed', 'Right from View on web is the live card');
-    await press(13);
-    // the live card sits over the right column: Down lands on Career's "Full stats ›" (Task 7), Left from it on the history tabs
-    assert.equal(await key(), 'full-stats', 'Down from Live feed reaches the first stop of the right column');
-    await press(14);
-    { const k = await key(); assert.ok(['All', 'Ranked', 'Casual'].includes(k), `Left from Full stats › reaches the history tabs: ${k}`); }
+    // one column (site restyle §10): Career sits under Match history, so Up from its "Full stats ›" is the pager
+    await page.locator('[data-key="full-stats"]').focus();
+    await press(12);
+    assert.equal(await key(), 'older', 'Up from Full stats › reaches the history pager above it');
     await page.locator('[data-key="live-feed"]').focus();
-    await press(14);
-    assert.equal(await key(), 'web', 'Left from Live feed comes back to View on web');
+    await press(12);
+    assert.equal(await key(), 'web', 'Up from Live feed comes back to View on web');
     await page.locator('[data-key="match-m-18"]').scrollIntoViewIfNeeded().catch(() => {});
     const lastRow = page.locator('#history .m-list > .m-row:not(.m-hd)').last();
     await lastRow.focus();
@@ -558,9 +552,10 @@ try {
     await press(0);
     await page.waitForFunction(() => document.querySelector('#history .m-pager span')?.textContent === 'Page 2 of 2');
     assert.equal(await key(), 'newer', 'focus stays in the pager after Older (Older is now disabled)');
-    // past the pager, Down goes on into Full stats' table; the tabs sit over its right-hand columns
+    // one column (site restyle §10): past the pager, Down goes on below Match history (Career's Full stats › sits far
+    // right, so Newer on the left lands on the Leaderboard under it); Full stats' tabs sit over its right-hand columns
     await press(13);
-    { const k = await key(); assert.match(String(k), /^sort-passing-/, `Down from the pager reaches the Passing table: ${k}`); }
+    { const k = await key(); assert.ok(k === 'full-stats' || /^lb-/.test(String(k)), `Down from the pager goes on below Match history: ${k}`); }
     await page.locator('[data-key="sort-passing-long"]').focus();
     await press(12);
     { const k = await key(); assert.ok(['Passing', 'Rushing', 'Receiving', 'Defense'].includes(k), `Up from the last heading reaches the Full stats tabs: ${k}`); }

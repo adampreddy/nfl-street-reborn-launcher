@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FULL_STATS, areaPoints, careerTiles, cellValue, eloOverview, isPublic, lastTenOverview, leaderboardRows, liveCard, publicQueues,
-  recordOverview, splitTop, statusLine, summaryFacts, winRate } from './profile-model.js';
+  recordOverview, splitTop, statusLine, summaryFacts, winRate, stripColour } from './profile-model.js';
 
 test('private rooms never pass', () => {
   assert.equal(isPublic({ queue: 'private' }), false);
@@ -23,8 +23,8 @@ test('summary line: rank, Elo and win rate, each only when the server sent it', 
 test('live card: game N of 3 and the series for a best of 3; never a private room', () => {
   const c = liveCard({ match_id: 'm1', queue: 'ranked', best_of: 3, game_number: 2, series: [1, 0], score: [14, 7], me: { abbrev: 'ATL' }, opp: { abbrev: 'PHI' }, opponent: { display_name: 'Mikel' } });
   assert.equal(c.head, 'Ranked · Game 2 of 3');
-  assert.equal(c.score, '14 – 7');
-  assert.equal(c.line, 'vs Mikel · Series 1–0');
+  assert.equal(c.score, '14 - 7');
+  assert.equal(c.line, 'vs Mikel · Series 1-0');
   assert.equal(c.href, 'live.html?match=m1');
   assert.deepEqual([c.me, c.opp], [{ abbrev: 'ATL' }, { abbrev: 'PHI' }]);
   const one = liveCard({ match_id: 'm2', queue: 'casual', best_of: 1, game_number: 1, series: [0, 0], score: null, opponent: null });
@@ -65,19 +65,19 @@ test('Elo overview: value, change, peak and start; the peak from history when th
 
 test('record overview: ranked and casual only, W–L, bars as the win share', () => {
   const r = recordOverview({ wins: 14, losses: 9, win_pct: 0.609 }, [{ key: 'ranked', wins: 8, losses: 5 }, { key: 'casual', wins: 6, losses: 4 }, { key: 'private', name: 'Private room', wins: 2, losses: 1 }]);
-  assert.equal(r.value, '14–9');
+  assert.equal(r.value, '14-9');
   assert.equal(r.pct, '60.9%');
   assert.equal(r.note, '23 matches');
   assert.equal(r.sub, 'Ranked and casual');
-  assert.deepEqual(r.rows, [{ label: 'Ranked', record: '8–5', pct: '.615', share: 61.5 }, { label: 'Casual', record: '6–4', pct: '.600', share: 60 }]);
+  assert.deepEqual(r.rows, [{ label: 'Ranked', record: '8-5', pct: '.615', share: 61.5 }, { label: 'Casual', record: '6-4', pct: '.600', share: 60 }]);
   assert.equal(recordOverview({}, []), null);
 });
 
 test('last 10 games: record, average margin, points; nothing from an older server', () => {
   assert.deepEqual(lastTenOverview({ games: 10, wins: 6, losses: 4, avg_margin: 6.4, pts_for_pg: 31.4, pts_against_pg: 25 }),
-    { value: '6–4', margin: { text: '+6.4', kind: 'up' }, scored: '31.4', allowed: '25.0' });
+    { value: '6-4', margin: { text: '+6.4', kind: 'up' }, scored: '31.4', allowed: '25.0' });
   assert.deepEqual(lastTenOverview({ games: 3, wins: 1, losses: 2, avg_margin: -3, pts_for_pg: null, pts_against_pg: 8 }),
-    { value: '1–2', margin: { text: '−3.0', kind: 'down' }, scored: '—', allowed: '8.0' });
+    { value: '1-2', margin: { text: '-3.0', kind: 'down' }, scored: '-', allowed: '8.0' });
   assert.equal(lastTenOverview(null), null);
   assert.equal(lastTenOverview({ games: 0, wins: 0, losses: 0 }), null);
   assert.equal(lastTenOverview({ results: ['W'] }), null, 'the dashboard shape is not the profile block');
@@ -95,7 +95,7 @@ test('career tiles: nine spelled-out labels; the rank and per game only when sen
   const bare = careerTiles(career, undefined, undefined);
   assert.ok(bare.tiles.every((t) => t.rank === null && t.perGame === null));
   assert.equal(bare.footnote, null);
-  assert.equal(careerTiles({}, null, 10).tiles[0].value, '—');
+  assert.equal(careerTiles({}, null, 10).tiles[0].value, '-');
 });
 
 test('leaderboard rows: "You" only on your own profile', () => {
@@ -114,7 +114,7 @@ test('full stats: columns, values, an older server\'s yac for YCO, top five', ()
   assert.equal(cellValue(ca, { cmp: 141, att: 238 }), '141/238');
   assert.equal(cellValue(yds, { yds: 2210 }), '2,210');
   assert.equal(cellValue(FULL_STATS.passing.cols[7], { rtg: 110.5 }), '110.5');
-  assert.equal(cellValue(FULL_STATS.passing.cols[7], {}), '—');
+  assert.equal(cellValue(FULL_STATS.passing.cols[7], {}), '-');
   const yco = FULL_STATS.rushing.cols[6];
   assert.equal(cellValue(yco, { yco: 540 }), '540');
   assert.equal(cellValue(yco, { yac: 530 }), '530', 'an older server still calls it yac');
@@ -147,7 +147,7 @@ test('no output ever carries Private, ladder, Best of 3 or a T result, even for 
   assert.doesNotMatch(text, /"T"|–T|\bT\b/);
   assert.equal(liveCard(live), null);
   assert.equal(statusLine({ live, online: true }).kind, 'online');
-  assert.equal(recordOverview({ wins: 14, losses: 9, ties: 4 }, byQueue).value, '14–9');
+  assert.equal(recordOverview({ wins: 14, losses: 9, ties: 4 }, byQueue).value, '14-9');
   assert.equal(recordOverview({ wins: 14, losses: 9, ties: 4 }, byQueue).rows.length, 2);
 });
 
@@ -159,4 +159,18 @@ test('absent shapes: an old server gets nulls and empty lists, never a throw', (
   assert.deepEqual(publicQueues(undefined), []);
   assert.deepEqual(summaryFacts(undefined), []);
   assert.equal(careerTiles(undefined, undefined, undefined).footnote, null);
+});
+
+test('strip colour: the team primary, its secondary when the primary is near black, null without colours', () => {
+  assert.equal(stripColour({ primary: '#A71930' }), '#a71930');
+  assert.equal(stripColour({ primary: '#141414', secondary: '#7D0D19' }), '#7d0d19');
+  assert.equal(stripColour({ primary: '#141414' }), '#141414');
+  assert.equal(stripColour({ primary: 'red' }), null);
+  assert.equal(stripColour(null), null);
+});
+
+test('profile text is hyphens only (site restyle spec §11)', () => {
+  const live = liveCard({ match_id: 'm', queue: 'ranked', best_of: 3, game_number: 2, score: [14, 7], series: [1, 0], opponent: { display_name: 'Mikel' } });
+  const text = JSON.stringify([live, recordOverview({ wins: 1, losses: 2 }, []), lastTenOverview({ games: 3, wins: 1, losses: 2, avg_margin: -3, pts_for_pg: null, pts_against_pg: 8 })]);
+  assert.doesNotMatch(text, /[–—−]/);
 });

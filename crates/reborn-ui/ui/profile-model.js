@@ -3,8 +3,19 @@
 // the page leaves that piece out: nothing is invented (spec §8.7, "Degrades gracefully until the backend work ships").
 // An older server's shapes are handled here too: private rooms (backend §1) and rushing `yac` for YCO (backend §9).
 import { eloChange, fmtInt, fmtPct } from './stats-model.js';
+import { luminance } from './live-color.js';
 
-const DASH = '—', EN = '–', MINUS = '−';
+const HEX = /^#[0-9a-f]{6}$/i;
+/** The profile strip's team colour (site restyle R17): the team's primary, else its secondary when the primary is near
+ *  black (Falcons #141414 -> #7d0d19), else null so the card keeps its avatar-coloured cover. */
+export function stripColour(team) {
+  const p = HEX.test(team?.primary ?? '') ? team.primary.toLowerCase() : null;
+  const s = HEX.test(team?.secondary ?? '') ? team.secondary.toLowerCase() : null;
+  if (p && (luminance(p) >= 0.01 || !s)) return p;
+  return s;
+}
+
+const DASH = '-', EN = '-', MINUS = '-';   // hyphens only (site restyle spec §11)
 const num = (n) => typeof n === 'number' && Number.isFinite(n);
 const one = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const sum = (...xs) => (xs.some(num) ? xs.reduce((a, x) => a + (num(x) ? x : 0), 0) : null);
@@ -27,7 +38,7 @@ export function summaryFacts(p) {
   return out;
 }
 
-/** The live card (`header.live`, backend §7): "Ranked · Game 2 of 3", "14 – 7", "vs Mikel · Series 1–0". No halves. */
+/** The live card (`header.live`, backend §7): "Ranked · Game 2 of 3", "14 - 7", "vs Mikel · Series 1-0". No halves. */
 export function liveCard(live) {
   if (!live || typeof live !== 'object' || live.queue === 'private' || !live.match_id) return null;
   const queue = live.queue === 'ranked' ? 'Ranked' : live.queue === 'casual' ? 'Casual' : 'Online';
@@ -68,7 +79,7 @@ export function eloOverview(elo) {
     note: `${n} ranked ${n === 1 ? 'match' : 'matches'}`, points: areaPoints([start, ...hist.map((x) => x.rating)]) };
 }
 
-/** Overview column 2: "14–9 60.9%", "Ranked and casual", then Ranked and Casual as label / bar / record / pct. */
+/** Overview column 2: "14-9 60.9%", "Ranked and casual", then Ranked and Casual as label / bar / record / pct. */
 export function recordOverview(summary, byQueue) {
   const s = summary || {};
   if (!num(s.wins) || !num(s.losses)) return null;
@@ -80,7 +91,7 @@ export function recordOverview(summary, byQueue) {
   return { value: `${s.wins}${EN}${s.losses}`, pct: winRate(s.win_pct) ?? DASH, note: `${total} ${total === 1 ? 'match' : 'matches'}`, sub: 'Ranked and casual', rows };
 }
 
-/** Overview column 3 (profile `recent_form`, backend §8): "6–4 +6.4", points scored and allowed per game. */
+/** Overview column 3 (profile `recent_form`, backend §8): "6-4 +6.4", points scored and allowed per game. */
 export function lastTenOverview(rf) {
   if (!rf || !num(rf.games) || rf.games === 0 || !num(rf.wins) || !num(rf.losses)) return null;
   const m = num(rf.avg_margin) ? rf.avg_margin : null;

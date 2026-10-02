@@ -111,7 +111,7 @@ function formatScore(score) {
  */
 function getResultChar(result) {
   const r = String(result || '').toLowerCase();
-  return r === 'win' ? 'W' : r === 'loss' ? 'L' : '';
+  return r === 'win' ? 'W' : r === 'loss' ? 'L' : r === 'split' ? 'Split' : '';
 }
 
 /**

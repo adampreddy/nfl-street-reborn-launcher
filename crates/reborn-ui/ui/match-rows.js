@@ -6,7 +6,7 @@ import { el } from './shell.js';
 import { assetUrl, avatarSrc } from './live-common.js';
 import { eloChange, matchRowModel, matchSubline } from './stats-model.js';
 
-const RESULT_WORD = { W: 'win', L: 'loss' };
+const RESULT_WORD = { W: 'win', L: 'loss', Split: 'split' };
 
 export function initial(name) {
   const first = Array.from(String(name || '').trim())[0];

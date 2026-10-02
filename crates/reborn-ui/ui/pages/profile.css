@@ -1,5 +1,6 @@
 /* Profile, the online player hub (spec §8.7). Layout only: every colour is a theme.css token (Tools/check-theme-tokens.mjs).
    The match rows, table, portrait, cover wash and dots are theme.css components. */
+@font-face{font-family:"Anton NSR";src:url("../fonts/Anton.woff2") format("woff2");font-display:block}
 body.page-profile #main{padding:36px 36px 32px}
 /* the page title stays for screen readers; the page starts with Back and the card (mockup) */
 .page-profile .page-heading{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -11,9 +12,18 @@ body.page-profile #main{padding:36px 36px 32px}
 /* the profile card: the cover wash behind the whole card, the avatar centred on the identity block, the live card right */
 .pf-card{position:relative;overflow:hidden}
 .pf-row{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:24px;padding:24px}
-.pf-pic{position:relative;display:grid;place-items:center;width:104px;height:104px;border-radius:50%}
-.pf-pic>.pf-avatar{width:104px;height:104px;font-size:42px;background:transparent}
-.pf-name{font:700 28px/1.15 Inter,system-ui,sans-serif;letter-spacing:-.01em}
+.pf-pic{position:relative;display:grid;place-items:center;width:78px;height:78px;border-radius:50%}
+.pf-pic>.pf-avatar{width:78px;height:78px;font-size:30px;background:transparent}
+/* the strip (site restyle §10): the team colour washes in from the left, as on the web profile and the game page */
+.pf-strip.has-team .cover-wash{display:none}
+.pf-strip.has-team{background:linear-gradient(90deg,color-mix(in srgb,var(--tc) 55%,transparent),color-mix(in srgb,var(--tc) 8%,transparent) 50%,transparent),var(--glass-1)}
+.pf-strip .pf-row{grid-template-columns:auto minmax(0,1fr) auto}
+.pf-strip .pf-live{grid-column:1/-1;width:auto}
+.pf-name{font:700 28px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-nums{display:flex;gap:26px;margin:0;text-align:center}
+.pf-nums div{display:flex;flex-direction:column;align-items:center}
+.pf-nums dd{margin:0;font:400 34px/1 "Anton NSR",Impact,sans-serif;font-synthesis:none;color:var(--fg)}
+.pf-nums dt{margin-top:4px;font:600 10.5px Inter,system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--fg-2)}
 .pf-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--fg-2)}
 .pf-dot{color:var(--fg-3)}
 .pf-status{font-weight:600;color:var(--ok)}
@@ -63,15 +73,13 @@ body.page-profile #main{padding:36px 36px 32px}
 .pf-pair span{display:block;font-size:12px;color:var(--fg-3)}
 .pf-pair b{font:600 18px Inter,system-ui,sans-serif}
 /* Match history beside Career / Leaderboard / Records: first cards start and end on one line */
-.pf-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);gap:24px;align-items:stretch}
+.pf-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 .pf-col{display:flex;flex-direction:column;min-width:0}
 .pf-col>.m-list{flex:1}
 /* rows keep their natural height (56px, games 40px); the card fills down to the right column, the pager at its bottom */
 .pf-col .m-list>*{flex:none}
 .pf-side{display:flex;flex-direction:column;gap:24px;min-width:0}
 .pf-side>section{display:flex;flex-direction:column}
-.pf-side>section:last-child{flex:1}
-.pf-side>section:last-child>.glass{flex:1}
 .pf-pad{padding:16px}
 .pf-car{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
 .pf-car b{display:block;margin-top:4px;font:600 18px Inter,system-ui,sans-serif}
@@ -106,7 +114,7 @@ a.pf-lb-row:hover .pf-lb-name{text-decoration:underline}
 .pf-showall{all:unset;border-radius:var(--r-md);box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:38px;cursor:pointer;font:600 12.5px Inter,system-ui,sans-serif;color:var(--fg-2)}
 .pf-showall:hover{background:var(--glass-1);color:var(--fg)}
 .pf-showall .chev{margin:0}
-.pf-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.pf-more{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
 .pf-more-card{overflow:hidden;padding-top:8px}
 .pf-more-card.wide{grid-column:1/-1;overflow-x:auto}
 .pf-more-card.wide .tbl{min-width:820px}
@@ -121,6 +129,15 @@ a.pf-lb-row:hover .pf-lb-name{text-decoration:underline}
 .pf-pl-line{font-size:12px;color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pf-pl-line b{font-weight:600;color:var(--fg)}
 .pf-pl.none .pf-pl-name{font-weight:500;color:var(--fg-3)}
+/* tables in the box-score style: small grey capital heads, hairlines, a bold Total with a thin line above, no shade */
+.page-profile .tbl thead th{font:600 10.5px Inter,system-ui,sans-serif;letter-spacing:.05em;color:var(--fg-3)}
+.page-profile .tbl tr.total>*{font-weight:700;color:var(--fg);border-top:1px solid var(--stroke-hi);background:none}
+/* W / L / Split badges on the match rows */
+.page-profile .m-res b{display:inline-grid;place-items:center;min-width:24px;width:auto;height:22px;padding:0 4px;border-radius:5px;font:700 11px Inter,system-ui,sans-serif}
+.page-profile .m-res b:empty{min-width:24px;padding:0;background:none}
+.page-profile .m-res b.W{color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,transparent)}
+.page-profile .m-res b.L{color:var(--red-ink);background:color-mix(in srgb,var(--red) 18%,transparent)}
+.page-profile .m-res b.Split{min-width:38px;font-size:10px;text-transform:uppercase;color:var(--fg-2);background:var(--glass-2)}
 @media (max-width:1100px){
   .pf-cols{grid-template-columns:minmax(0,1fr)}
   .pf-ov,.pf-ov.cols-2{grid-template-columns:minmax(0,1fr)}
@@ -137,8 +154,11 @@ a.pf-lb-row:hover .pf-lb-name{text-decoration:underline}
 }
 @media (max-width:1000px){
   body.page-profile #main{padding:24px 24px 16px}
+  /* a small window: the numbers move under the name so it keeps its width (the strip stays) */
+  .pf-strip .pf-row{grid-template-columns:auto minmax(0,1fr)}
+  .pf-strip .pf-nums{grid-column:2;justify-content:flex-start}
   /* Head to head fits without scrolling: Allowed and Worst loss leave (the record and points still read) */
   #h2h .tbl{min-width:0}
   #h2h .tbl tr>:nth-child(4),#h2h .tbl tr>:nth-child(7){display:none}
 }
-@media (max-width:720px){.pf-row{grid-template-columns:minmax(0,1fr)}.pf-car{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){.pf-row{grid-template-columns:minmax(0,1fr)}.pf-car{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-nums{gap:14px}.pf-nums dd{font-size:28px}.pf-strip .pf-row{grid-template-columns:minmax(0,1fr)}.pf-strip .pf-nums{grid-column:auto}}

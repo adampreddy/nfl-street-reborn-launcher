@@ -14,13 +14,13 @@ import { notFound } from './live-game-render.js';
 import { dominantColors } from './cover-color.js';
 import { fmtInt, fmtPct, roleCards } from './stats-model.js';
 import { avatar, matchHeader, matchRows, pager, storeGameList, teamLogo } from './match-rows.js';
-import { FULL_STATS, careerTiles, cellValue, eloOverview, isPublic, lastTenOverview, leaderboardRows, liveCard, publicQueues, recordOverview, sortValue, splitTop, statusLine, summaryFacts } from './profile-model.js';
+import { FULL_STATS, careerTiles, cellValue, eloOverview, isPublic, lastTenOverview, leaderboardRows, liveCard, publicQueues, recordOverview, sortValue, splitTop, statusLine, stripColour, summaryFacts } from './profile-model.js';
 import { tabs } from './tabs.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHOWN = 5;     // a long list shows five rows; "All ›" shows every row in place
 const HPAGE = 10;    // Match history rows per page
-const DASH = '—';
+const DASH = '-';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HISTORY_TABS = [['all', 'All'], ['ranked', 'Ranked'], ['casual', 'Casual']];
 const PAGER_OTHER = { older: 'newer', newer: 'older' };
@@ -34,7 +34,7 @@ const screen = document.getElementById('screen');
 
 const num = (n) => typeof n === 'number' && Number.isFinite(n);
 const list = (v) => (Array.isArray(v) ? v : []);
-const int = (n) => fmtInt(num(n) ? Math.round(n) : null);
+const int = (n) => (num(n) ? fmtInt(Math.round(n)) : DASH);
 const day = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : DASH; };
 const monthYear = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : null; };
 const profileHref = (id) => `profile.html?player=${encodeURIComponent(id)}`;
@@ -194,8 +194,17 @@ function card(p, ownerId) {
     el('div', { class: 'pf-acts' }, share, web, said));
   // data-nav="rows" (Back and the card only): Down reads the card row by row, never straight into the match list below
   // it; data-nav-seq: Plays as, Share profile, View on web in reading order. The rest of the page keeps column moves.
-  const row = el('div', { class: 'pf-row' }, pic, id);
-  const box = el('div', { class: 'glass pf-card', 'data-nav': 'rows' }, el('div', { class: 'cover-wash', 'aria-hidden': 'true' }), row);
+  // The game page's strip (site restyle spec §10): the most-played team's colour behind the card, Anton numbers right.
+  const s = p.summary || {};
+  const nums = el('dl', { class: 'pf-nums' }, ...[
+    ['Record', `${num(s.wins) ? s.wins : 0}-${num(s.losses) ? s.losses : 0}`],
+    ['Matches', int(num(s.games) ? s.games : 0)],
+    ['Elo', num(p.elo?.rating) ? int(p.elo.rating) : DASH],
+  ].map(([k, v]) => el('div', {}, el('dd', { class: 'num', text: v }), el('dt', { text: k }))));
+  const row = el('div', { class: 'pf-row' }, pic, id, nums);
+  const tc = stripColour(h.plays_as);
+  const box = el('div', { class: `glass pf-card pf-strip${tc ? ' has-team' : ''}`, 'data-nav': 'rows' }, el('div', { class: 'cover-wash', 'aria-hidden': 'true' }), row);
+  if (tc && box.style?.setProperty) box.style.setProperty('--tc', tc);
   let liveKey = null, liveEl = null;
   // Only the status, the presence dot and the live card change; nothing focusable is rebuilt unless the live card
   // itself changed, and a focused Live feed keeps focus (or moves to View on web when the card leaves).
@@ -220,7 +229,7 @@ function card(p, ownerId) {
     if (hadFocus) (fresh?.querySelector('[data-key="live-feed"]') ?? web).focus({ preventScroll: true });
   };
   updateHeader(h);
-  coverColours(box, h.avatar_url);
+  if (!tc) coverColours(box, h.avatar_url);
   if (typeof document.title === 'string') document.title = `${name} | NFL Street Reborn`;
   return box;
 }
@@ -256,8 +265,8 @@ function overview(p) {
     cols.push(ovColumn('Elo', note, e.value, e.change.text, e.change.kind, sub, hasHistory ? areaChart(e.points, `Elo over ${e.note}, now ${e.value}`) : null));
   }
   const rr = recordOverview(p.summary, p.by_queue);
-  // A new player (0–0) reads "—", with no "0 matches" filler and no empty bars (P4-23).
-  const r = rr && rr.value === '0–0' ? { ...rr, value: DASH, pct: '', note: null, rows: [] } : rr;
+  // A new player (0-0) reads "-", with no "0 matches" filler and no empty bars (P4-23).
+  const r = rr && rr.value === '0-0' ? { ...rr, value: DASH, pct: '', note: null, rows: [] } : rr;
   if (r) cols.push(ovColumn('Record', r.note, r.value, r.pct, '', r.sub, r.rows.length ? el('div', { class: 'pf-bars' }, ...r.rows.map((row) => {
     const fill = el('i');
     if (fill.style) fill.style.width = `${row.share}%`;
@@ -450,7 +459,7 @@ function fullStatsSection(p) {
 // ---- More stats: the rest of the profile's numbers, kept so nothing a player could see before is lost ----
 
 const oneOr = (n) => (num(n) ? n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : DASH);
-const recordOf = (r) => `${num(r?.wins) ? r.wins : 0}–${num(r?.losses) ? r.losses : 0}`;
+const recordOf = (r) => `${num(r?.wins) ? r.wins : 0}-${num(r?.losses) ? r.losses : 0}`;
 const pctOf = (p) => (num(p) ? fmtPct(p) : DASH);
 const convOf = (p) => (num(p) ? `${Math.round(p * 100)}%` : DASH);
 
@@ -506,7 +515,7 @@ function moreCard(id, title, table, wide = false) {
 function lastOf(last) {
   const single = typeof last?.game_id === 'string' && last.game_id.startsWith('g:');
   const s = last?.score;
-  return single && Array.isArray(s) && num(s[0]) && num(s[1]) ? `${s[0]}–${s[1]}` : day(last?.at);
+  return single && Array.isArray(s) && num(s[0]) && num(s[1]) ? `${s[0]}-${s[1]}` : day(last?.at);
 }
 
 /** The old profile's Best players (P4-25): the Stats page's six role rows, the portrait over the team colour, the
@@ -544,7 +553,7 @@ function moreStats(p, self) {
         ? el('a', { class: 'who', href: profileHref(h.player_id), 'data-key': `h2h-${h.player_id}` }, ...inner) : el('span', { class: 'who' }, ...inner);
       const letter = h.last?.result === 'win' ? 'W' : h.last?.result === 'loss' ? 'L' : '';
       return [cell, recordOf(h), int(h.pts_for), int(h.pts_against), h.last ? `${letter} ${lastOf(h.last)}`.trim() : DASH,
-        num(h.biggest_win?.margin) ? `+${h.biggest_win.margin}` : DASH, num(h.biggest_loss?.margin) ? `−${h.biggest_loss.margin}` : DASH];
+        num(h.biggest_win?.margin) ? `+${h.biggest_win.margin}` : DASH, num(h.biggest_loss?.margin) ? `-${h.biggest_loss.margin}` : DASH];
     }), { id: 'h2h', what: 'opponents' }), true));
   const players = playersCard(p.best_players, self);
   if (players) cards.push(players);

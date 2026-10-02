@@ -179,3 +179,9 @@ test('fmtInt: a missing number (undefined, a string) is a dash, never a throw', 
   assert.equal(fmtInt(undefined), '—'); assert.equal(fmtInt('12'), '—');
   assert.equal(roleCards({ passer: { name: 'A. Passer', yds: 10, unit: 'pass_yds' } })[0].stat, '— pass yds');
 });
+
+test('matchRowModel: a split series shows the Split letter (site restyle R18)', () => {
+  const m = matchRowModel({ id: 'm9', at: '2026-09-27T02:00:00Z', mode: 'online', series: [1, 1], score: null, result: 'split', elo_delta: null,
+    me: { name: 'Falcons' }, opp: { name: 'Eagles' }, opponent_kind: 'human', opponent: { display_name: 'Playz' }, games: [] });
+  assert.equal(m.result, 'Split');
+});
