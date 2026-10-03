@@ -71,7 +71,7 @@ try {
     assert.equal(await page.locator('.play-status .play-state-title').innerText(), 'Ready to play');
     assert.equal(await page.locator('.play-status .play-status-action').count(), 0, 'no action when ready');
     const chip = page.getByRole('link', { name: 'Signed in as Adam' });
-    assert.match(await chip.innerText(), /Adam[\s\S]*12 min played/);
+    assert.match(await chip.innerText(), /Adam[\s\S]*12m played/);
     assert.doesNotMatch(await page.locator('#screen').innerText(), /Signed in as/, 'no "Signed in as" text');
     const main = await rect(page, '#main'), acct = await rect(page, '.play-account-chip');
     assert.ok(Math.abs(main.r - acct.r - 24) <= 2 && Math.abs(acct.y - main.y - 24) <= 2, 'account top right: ' + JSON.stringify({ main, acct }));

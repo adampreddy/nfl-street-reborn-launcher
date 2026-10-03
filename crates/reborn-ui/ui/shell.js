@@ -150,10 +150,11 @@ export function wireCoreFold() {
 export function minutes(n) {
   if (typeof n !== "number") return null;
   if (n < 1) return "under a minute";
-  if (n < 60) return `${Math.round(n)} min`;
+  // Compact, no space before the unit (Adam 10-03: "4 h" read as two things): "45m", "4h", "4h 12m".
+  if (n < 60) return `${Math.round(n)}m`;
   const h = Math.floor(n / 60);
   const m = Math.round(n % 60);
-  return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? `${h}h ${m}m` : `${h}h`;
 }
 
 // Disk preferences are authoritative across windows and the Play shortcut.
