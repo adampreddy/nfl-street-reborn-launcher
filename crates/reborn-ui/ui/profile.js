@@ -1,20 +1,19 @@
 // The public profile, the online player hub (spec §8.7): one player's ONLINE games (`player_profile`), opened as
-// profile.html?player=<uuid>[#section]. Top to bottom: Back · the profile card (the cover from the avatar's colours,
-// avatar, name, status, Joined, Plays as, the summary line, Share profile / View on web, the live card while they
-// play) · the overview (Elo | Record | Last 10 games) · Match history beside Career, Leaderboard and Records · Full
-// stats (one table at a time) · More stats (the old profile's other sections, kept).
+// profile.html?player=<uuid>[#section]. Top to bottom: Back · the profile card (one neutral strip for everyone, avatar,
+// name, then one line each for the status, "Joined:" and "Most used team:", the summary line, Share profile / View on
+// web, the live card while they play) · the overview (Elo | Record | Last 10 games) · Match history beside Career,
+// Leaderboard and Records · Full stats (one table at a time) · More stats (the old profile's other sections, kept).
 // A piece whose data the server does not send yet is left out, never drawn as a placeholder (spec §8.7). Private rooms
 // never show (the deployed server still sends them; they are dropped on the way in).
 // Everything drawn is server data: el()'s `text` (textContent) only, never markup. Images only through assetUrl() or
-// avatarSrc() (the CSP's two image prefixes). Script-set styles are the card's --c1/--c2 and a bar's width, through the
+// match-rows.js avatar() (the CSP's two image prefixes). The only script-set style is a bar's width, through the
 // CSSOM, never a style attribute.
 import { bridge, call, el, markCurrent, quietCall, reason, wireCoreFold } from './shell.js';
-import { PAGE_ORIGIN, assetUrl, avatarSrc } from './live-common.js';
+import { PAGE_ORIGIN, assetUrl } from './live-common.js';
 import { notFound } from './live-game-render.js';
-import { dominantColors } from './cover-color.js';
 import { fmtInt, fmtPct, roleCards } from './stats-model.js';
 import { avatar, matchHeader, matchRows, pager, storeGameList, teamLogo } from './match-rows.js';
-import { FULL_STATS, careerTiles, cellValue, eloOverview, isPublic, headerNumbers, lastTenOverview, leaderboardRows, liveCard, publicQueues, recordOverview, sortValue, splitTop, statusLine, stripColour, summaryFacts } from './profile-model.js';
+import { FULL_STATS, careerTiles, cellValue, eloOverview, isPublic, headerNumbers, lastTenOverview, leaderboardRows, liveCard, publicQueues, recordOverview, sortValue, splitTop, statusLine, mostUsedTeam, summaryFacts } from './profile-model.js';
 import { tabs } from './tabs.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -84,63 +83,10 @@ function backButton() {
 
 // ---- the profile card ----
 
-function playsAsText(team) {
-  if (!team || !team.name) return null;
-  return el('span', { class: 'pf-team' }, el('span', { text: 'Plays as' }), teamLogo(team), el('span', { text: team.name }));
-}
-
-/** The owner's own "Plays as" choice: "Most played" (the server's pick) or any team in By team except Pickup. */
-function playsAsPicker(p) {
-  const h = p.header || {};
-  const teams = list(p.by_team).filter((t) => t && t.key !== 'pickup' && Number.isInteger(t.tgid));
-  const mostPlayed = () => { const t = teams.find((x) => (x.games ?? 0) > 0); return t ? { name: t.name, abbrev: t.abbrev, tgid: t.tgid, logo_url: t.logo_url } : null; };
-  const current = h.plays_as_auto === false && Number.isInteger(h.plays_as?.tgid) ? String(h.plays_as.tgid) : '';
-  const select = el('select', { id: 'plays-as', 'data-key': 'plays-as' },
-    el('option', { value: '', text: 'Most played' }),
-    ...teams.map((t) => el('option', { value: String(t.tgid), text: t.name })));
-  select.value = current;
-  const logoSlot = el('span', { class: 'pf-team-logo' }, h.plays_as ? teamLogo(h.plays_as) : null);
-  const note = el('span', { class: 'pf-said', role: 'status' });
-  let saved = current;
-  select.addEventListener('change', async () => {
-    const value = select.value;
-    select.disabled = true;
-    note.textContent = '';
-    try {
-      const reply = await call('set_plays_as', { tgid: value === '' ? null : Number(value) });
-      if (reply && reply.ok === false) throw new Error(typeof reply.error === 'string' && reply.error ? reply.error : 'Your team could not be saved.');
-      saved = value;
-      const team = reply?.plays_as ?? (value === '' ? mostPlayed() : teams.find((t) => String(t.tgid) === value) ?? null);
-      logoSlot.replaceChildren(...(team ? [teamLogo(team)] : []));
-      note.textContent = 'Saved';
-      setTimeout(() => { note.textContent = ''; }, 2000);
-    } catch (e) {
-      select.value = saved;
-      note.textContent = reason(e);
-    }
-    select.disabled = false;
-  });
-  return el('span', { class: 'pf-team' }, el('label', { for: 'plays-as', text: 'Plays as' }), logoSlot, select, note);
-}
-
-/** The cover's two colours from the avatar; any failure (no avatar, CORS, a tainted canvas) keeps the neutral cover. */
-function coverColours(target, url) {
-  const src = avatarSrc({ avatar_url: url });
-  if (!src || typeof Image === 'undefined') return;
-  const im = new Image();
-  im.crossOrigin = 'anonymous';
-  im.decoding = 'async';
-  im.onload = () => {
-    try {
-      const c = document.createElement('canvas');
-      c.width = c.height = 32;
-      const x = c.getContext('2d');
-      x.drawImage(im, 0, 0, 32, 32);
-      const cols = dominantColors(x.getImageData(0, 0, 32, 32).data);
-      if (cols) { target.style.setProperty('--c1', cols[0]); target.style.setProperty('--c2', cols[1]); target.classList.add('has-colour'); }
-    } catch { /* tainted canvas: keep the neutral cover */ }
-  };
-  im.src = src;
+/** "Most used team: <logo> <Team>": a stat line, never the player's badge. */
+function mostUsedLine(team) {
+  if (!team) return null;
+  return el('span', { class: 'pf-line pf-team' }, el('span', { text: 'Most used team:' }), ' ', teamLogo(team), el('span', { text: team.name }));
 }
 
 /** The live card, only while they play a public match (spec §8.7.2): LIVE · queue · game, the score, vs · series. */
@@ -159,22 +105,19 @@ function liveBlock(raw) {
 // The header's live parts (status, presence dot, live card), redrawn in place by the 30 s refresh; set by card().
 let updateHeader = null;
 
-function card(p, ownerId) {
+function card(p) {
   const h = p.header || {};
   const name = h.display_name || 'Player';
   const dot = el('span', { class: 'presence-dot', 'aria-hidden': 'true' });
   const pic = el('div', { class: 'pf-pic cover-pic' }, avatar(h.avatar_url, name, 'pf-avatar'));
-  const meta = el('p', { class: 'pf-meta' });
-  const bits = [];
+  // One "Label: value" line each (Adam 10-03: no dot separators, no team picker).
+  const meta = el('div', { class: 'pf-meta' });
   const joined = monthYear(h.joined);
-  if (joined) bits.push(el('span', { text: `Joined ${joined}` }));
-  const owner = Boolean(ownerId) && String(h.player_id || '').toLowerCase() === ownerId;
-  const team = owner ? playsAsPicker(p) : playsAsText(h.plays_as);
-  if (team) bits.push(team);
-  bits.forEach((b, i) => { if (i) meta.append(el('span', { class: 'pf-dot', 'aria-hidden': 'true', text: '·' })); meta.append(b); });
-  // The status leads the line while there is one; it comes and goes with the refresh without touching the rest.
-  const statusEl = el('span', { class: 'pf-status' });
-  const statusSep = bits.length ? el('span', { class: 'pf-dot', 'aria-hidden': 'true', text: '·' }) : null;
+  if (joined) meta.append(el('span', { class: 'pf-line' }, el('span', { text: 'Joined:' }), ' ', el('span', { text: joined })));
+  const team = mostUsedLine(mostUsedTeam(h));
+  if (team) meta.append(team);
+  // The status leads while there is one; it comes and goes with the refresh without touching the rest.
+  const statusEl = el('span', { class: 'pf-line pf-status' });
   const facts = summaryFacts(p);
   const said = el('span', { class: 'pf-said', role: 'status' });
   let saidTimer = null;
@@ -193,13 +136,12 @@ function card(p, ownerId) {
     facts.length ? el('p', { class: 'pf-sum' }, ...facts.map((f) => el('span', {}, el('b', { class: 'num', text: f.strong }), ` ${f.text}`))) : null,
     el('div', { class: 'pf-acts' }, share, web, said));
   // data-nav="rows" (Back and the card only): Down reads the card row by row, never straight into the match list below
-  // it; data-nav-seq: Plays as, Share profile, View on web in reading order. The rest of the page keeps column moves.
-  // The game page's strip (site restyle spec §10): the most-played team's colour behind the card, Anton numbers right.
+  // it; data-nav-seq: Share profile, View on web in reading order. The rest of the page keeps column moves.
+  // The strip (site restyle spec §10): one neutral strip for everyone, Anton numbers right. No team or avatar colour
+  // brands the player (Adam 10-03).
   const nums = el('dl', { class: 'pf-nums' }, ...headerNumbers(p).map(([k, v]) => el('div', {}, el('dd', { class: 'num', text: v }), el('dt', { text: k }))));
   const row = el('div', { class: 'pf-row' }, pic, id, nums);
-  const tc = stripColour(h.plays_as);
-  const box = el('div', { class: `glass pf-card pf-strip${tc ? ' has-team' : ''}`, 'data-nav': 'rows' }, el('div', { class: 'cover-wash', 'aria-hidden': 'true' }), row);
-  if (tc && box.style?.setProperty) box.style.setProperty('--tc', tc);
+  const box = el('div', { class: 'glass pf-card pf-strip', 'data-nav': 'rows' }, el('div', { class: 'cover-wash', 'aria-hidden': 'true' }), row);
   let liveKey = null, liveEl = null;
   // Only the status, the presence dot and the live card change; nothing focusable is rebuilt unless the live card
   // itself changed, and a focused Live feed keeps focus (or moves to View on web when the card leaves).
@@ -207,10 +149,10 @@ function card(p, ownerId) {
     const status = statusLine(next);
     if (status) {
       statusEl.textContent = `● ${status.text}`;
-      if (!statusEl.isConnected) meta.prepend(...[statusEl, statusSep].filter(Boolean));
+      if (!statusEl.isConnected) meta.prepend(statusEl);
       if (!dot.isConnected) pic.append(dot);
     } else {
-      statusEl.remove(); statusSep?.remove(); dot.remove();
+      statusEl.remove(); dot.remove();
     }
     const key = JSON.stringify(next?.live ?? null);
     if (key === liveKey) return;
@@ -224,7 +166,6 @@ function card(p, ownerId) {
     if (hadFocus) (fresh?.querySelector('[data-key="live-feed"]') ?? web).focus({ preventScroll: true });
   };
   updateHeader(h);
-  if (!tc) coverColours(box, h.avatar_url);
   if (typeof document.title === 'string') document.title = `${name} | NFL Street Reborn`;
   return box;
 }
@@ -595,7 +536,7 @@ function jump() {
 
 function draw(p, ownerId) {
   const self = Boolean(ownerId) && ownerId === String(p.header?.player_id || '').toLowerCase();
-  const out = [backButton(), card(p, ownerId)];
+  const out = [backButton(), card(p)];
   // Nothing public to show: no matches at all, or only private rooms (dropped) and nothing more to load.
   const raw = list(p.recent_matches);
   const onlyHidden = !raw.some(isPublic) && raw.length >= (num(p.matches_total) ? p.matches_total : raw.length);

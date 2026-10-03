@@ -178,7 +178,7 @@ One definition each, in `theme.css`. A page file may place them, never restyle t
 | `.avatar`, `.av-0` to `.av-7`, `.av-cpu` | round Discord picture, or the first letter | `match-rows.js` |
 | `.player-face` (`.face`, `.badge`) | round portrait on the team colour (`--tc`), team logo badge bottom right | |
 | `.team-logo` | the backend's full-colour logo, or the abbreviation (`.text`) | |
-| `.cover-wash`, `.cover-pic`, `.presence-dot`, `.live-dot` | profile cover from the avatar colours, its avatar, the online dot, the pulsing live dot | `cover-color.js` |
+| `.cover-wash`, `.cover-pic`, `.presence-dot`, `.live-dot` | profile cover (neutral greys: no player is branded with a colour), its avatar, the online dot, the pulsing live dot | |
 | `.sweep` | a 2px red line sweeping along the bottom of its positioned parent; transform only | Online |
 | `.refusal`, `.partial`, `.said` | messages: red, amber, green | |
 | `.facts` | label and value table | |
@@ -219,7 +219,7 @@ The guards (`app-shell.js`, `blocksLeave()`) are: a click on a link that leaves 
 | Attribute | Where | Effect |
 |---|---|---|
 | `data-nav="rows"` | Settings and Mods `#screen`; Profile's Back button and its card | Up and Down prefer the nearest row, so a far control in the same column does not skip nearer rows |
-| `[data-nav-seq]` | Profile name block (Plays as, Share profile, View on web) | inside a `data-nav="rows"` area, Up and Down step through the block in reading order |
+| `[data-nav-seq]` | Profile name block (Share profile, View on web) | inside a `data-nav="rows"` area, Up and Down step through the block in reading order |
 | `data-nav="column"` | Profile's Match history | Up and Down stay in the block while it has a control that way, so the last row's Down is the pager |
 | `pad-back` event | dispatched on `document` by B / Esc, cancelable | a page that calls `preventDefault()` answers B itself (Online: Cancel while searching, Decline on Match found); otherwise B goes to the sidebar as always |
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FULL_STATS, areaPoints, careerTiles, cellValue, eloOverview, isPublic, lastTenOverview, leaderboardRows, liveCard, publicQueues,
-  recordOverview, splitTop, statusLine, summaryFacts, winRate, stripColour } from './profile-model.js';
+  recordOverview, splitTop, statusLine, summaryFacts, winRate, mostUsedTeam } from './profile-model.js';
 
 test('private rooms never pass', () => {
   assert.equal(isPublic({ queue: 'private' }), false);
@@ -161,12 +161,24 @@ test('absent shapes: an old server gets nulls and empty lists, never a throw', (
   assert.equal(careerTiles(undefined, undefined, undefined).footnote, null);
 });
 
-test('strip colour: the team primary, its secondary when the primary is near black, null without colours', () => {
-  assert.equal(stripColour({ primary: '#A71930' }), '#a71930');
-  assert.equal(stripColour({ primary: '#141414', secondary: '#7D0D19' }), '#7d0d19');
-  assert.equal(stripColour({ primary: '#141414' }), '#141414');
-  assert.equal(stripColour({ primary: 'red' }), null);
-  assert.equal(stripColour(null), null);
+test('most used team: always the computed team, never the Plays as choice; an older server only while plays_as_auto', () => {
+  const ATL = { name: 'Falcons', tgid: 14 }, PHI = { name: 'Eagles', tgid: 13 };
+  assert.equal(mostUsedTeam({ most_used_team: ATL, plays_as: PHI, plays_as_auto: false }), ATL);
+  assert.equal(mostUsedTeam({ most_used_team: null, plays_as: PHI, plays_as_auto: true }), null, 'no decided games, no team');
+  assert.equal(mostUsedTeam({ plays_as: ATL, plays_as_auto: true }), ATL, 'an older server: plays_as is the computed team');
+  assert.equal(mostUsedTeam({ plays_as: PHI, plays_as_auto: false }), null, 'an older server: a chosen team never shows');
+  assert.equal(mostUsedTeam({ most_used_team: { name: '' } }), null);
+  assert.equal(mostUsedTeam(undefined), null);
+});
+
+test('the profile card brands nobody with a team: one neutral strip, "Label: value" lines, no Plays as choice', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('./profile.js', import.meta.url), 'utf8');
+  const cardSrc = src.slice(src.indexOf('// ---- the profile card ----'), src.indexOf('// ---- the overview'));
+  assert.match(cardSrc, /'Most used team:'/);
+  assert.match(cardSrc, /'Joined:'/);
+  for (const gone of ['Plays as', 'plays-as', 'stripColour', 'coverColours', "'--tc'", "'--c1'", 'pf-dot', 'has-team'])
+    assert.ok(!cardSrc.includes(gone), `the profile card has no ${gone}`);
+  assert.ok(!src.includes('set_plays_as'), 'the page never sets a Plays as team');
 });
 
 test('profile text is hyphens only (site restyle spec §11)', () => {

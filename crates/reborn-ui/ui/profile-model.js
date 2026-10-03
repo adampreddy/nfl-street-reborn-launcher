@@ -3,16 +3,13 @@
 // the page leaves that piece out: nothing is invented (spec §8.7, "Degrades gracefully until the backend work ships").
 // An older server's shapes are handled here too: private rooms (backend §1) and rushing `yac` for YCO (backend §9).
 import { eloChange, fmtInt, fmtPct } from './stats-model.js';
-import { luminance } from './live-color.js';
 
-const HEX = /^#[0-9a-f]{6}$/i;
-/** The profile strip's team colour (site restyle R17): the team's primary, else its secondary when the primary is near
- *  black (Falcons #141414 -> #7d0d19), else null so the card keeps its avatar-coloured cover. */
-export function stripColour(team) {
-  const p = HEX.test(team?.primary ?? '') ? team.primary.toLowerCase() : null;
-  const s = HEX.test(team?.secondary ?? '') ? team.secondary.toLowerCase() : null;
-  if (p && (luminance(p) >= 0.01 || !s)) return p;
-  return s;
+/** "Most used team" (Adam 10-03): always the server's computed most-played team, never the Plays as choice. An older
+ *  server has no most_used_team; its plays_as is that team only while plays_as_auto. Null without one. */
+export function mostUsedTeam(header) {
+  const h = header || {};
+  const t = h.most_used_team !== undefined ? h.most_used_team : h.plays_as_auto === true ? h.plays_as : null;
+  return t && typeof t.name === 'string' && t.name ? t : null;
 }
 
 const DASH = '-', EN = '-', MINUS = '-';   // hyphens only (site restyle spec §11)

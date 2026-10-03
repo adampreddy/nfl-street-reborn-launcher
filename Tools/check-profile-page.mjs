@@ -50,7 +50,13 @@ try {
     assert.equal(await page.locator('.pf-pic .presence-dot').count(), 1);
     assert.deepEqual(await texts(page, '.pf-sum > span'), ['#7 on the leaderboard', '1,184 Elo', '60.9% win rate']);
     assert.deepEqual(await texts(page, '.pf-acts .btn'), ['Share profile', 'View on web']);
-    assert.equal(await page.locator('#plays-as').count(), 1, 'the owner picks Plays as');
+    assert.equal(await page.locator('#plays-as').count(), 0, 'no Plays as choice');
+    const joined = await page.evaluate((iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }), '2026-09-01T20:00:00.000Z');
+    assert.deepEqual(await texts(page, '.pf-meta > .pf-line'), ['● In a match', `Joined: ${joined}`, 'Most used team: Falcons'],
+      'one "Label: value" line each, the most used team never the Plays as choice (Eagles in the fixture)');
+    assert.equal(await page.locator('.pf-dot').count(), 0, 'no dot separators');
+    assert.doesNotMatch(await page.locator('.pf-card').getAttribute('class'), /has-team|has-colour/, 'one neutral strip for everyone');
+    assert.equal(await page.locator('.pf-card').evaluate((n) => n.style.getPropertyValue('--tc') + n.style.getPropertyValue('--c1')), '', 'no team or avatar colour');
     const pic = await rect(page, '.pf-pic'), id = await rect(page, '.pf-id');
     assert.equal(Math.round(pic.h), 78);
     assert.deepEqual(await texts(page, '.pf-nums dt'), ['Record', 'Matches', 'Win %', 'Elo']);
@@ -336,6 +342,7 @@ try {
     await page.locator('.pf-card').waitFor();
     assert.equal(await page.locator('.pf-live').count(), 0);
     assert.equal(await page.locator('.pf-status').textContent(), '● Online now');
+    assert.match(await page.locator('.pf-meta').textContent(), /Most used team: Falcons/, 'the deployed server: plays_as while it is the computed team');
     await page.screenshot({ path: path.join(out, 'profile-1280-idle.png') });
     await page.locator('#back').click();
     await page.waitForURL(/stats\.html$/);
@@ -365,7 +372,7 @@ try {
     assert.deepEqual(errors, []);
     await close();
   }
-  { // someone else's profile: their row keeps their name, and only the owner picks Plays as
+  { // someone else's profile: their row keeps their name; nobody picks a team
     const { page, errors, close } = await openState(browser, srv.base, STATE, { data: { identity_status: { signed_in: true, display_name: 'Playz', player_id: '1b2c3d4e-5f60-4b7c-8d9e-0f1a2b3c4d5e', show_offline: false } } });
     await page.locator('.pf-card').waitFor();
     assert.equal(await page.locator('.pf-lb-row.me .pf-lb-name').textContent(), 'adamknowsball');
@@ -378,6 +385,7 @@ try {
     await page.locator('.pf-card').waitFor();
     assert.equal(await page.locator('.pf-live').count(), 0);
     assert.equal(await page.locator('.pf-status').textContent(), '● Online now');
+    assert.match(await page.locator('.pf-meta').textContent(), /Most used team: Falcons/, 'the deployed server: plays_as while it is the computed team');
     assert.deepEqual(await texts(page, '.pf-ovh h2'), ['Elo', 'Record'], 'no Last 10 games without recent_form');
     assert.ok((await texts(page, '#career .pf-car-s')).every((t) => !t.includes('#')), 'no ranks without career_rank');
     assert.equal(await page.locator('#career .pf-note').count(), 0);
@@ -542,10 +550,10 @@ try {
     const seen = [await key()];
     for (let i = 0; i < 8 && !String(seen.at(-1)).startsWith('match-'); i++) { await press(13); seen.push(await key()); }
     console.log(`pad walk: ${seen.join(' > ')}`);
-    // the card reads in order: Back, Plays as, Share profile, View on web, then the live card (a full-width row under
-    // the strip since the site restyle), then the tabs
-    assert.deepEqual(seen.slice(0, 5), ['back', 'plays-as', 'share', 'web', 'live-feed'], `Down reads the card in order: ${seen}`);
-    assert.ok(['All', 'Ranked', 'Casual'].includes(seen[5]), `Down from Live feed reaches the history tabs: ${seen}`);
+    // the card reads in order: Back, Share profile, View on web, then the live card (a full-width row under the strip
+    // since the site restyle), then the tabs
+    assert.deepEqual(seen.slice(0, 4), ['back', 'share', 'web', 'live-feed'], `Down reads the card in order: ${seen}`);
+    assert.ok(['All', 'Ranked', 'Casual'].includes(seen[4]), `Down from Live feed reaches the history tabs: ${seen}`);
     assert.equal(seen.at(-1), 'match-m-01', `Down then reaches the first match: ${seen}`);
     await press(12); await press(12); await press(12);
     assert.equal(await key(), 'web', 'Up walks back through the live card into the card in order');

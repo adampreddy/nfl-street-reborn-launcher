@@ -135,7 +135,7 @@ const RECORDS = () => [
 export function profile({ live = true } = {}) {
   const ms = publicMatches();
   return clone({ ok: true,
-    header: { player_id: ME, display_name: 'adamknowsball', avatar_url: avatar(3), joined: at(1), plays_as: ATL, plays_as_auto: true, online: true,
+    header: { player_id: ME, display_name: 'adamknowsball', avatar_url: avatar(3), joined: at(1), most_used_team: ATL, plays_as: PHI, plays_as_auto: false, online: true,
       live: live ? { match_id: 'dc5226af-d3b8-4c0b-89e8-1c53b2972a30', queue: 'ranked', best_of: 3, game_number: 2, series: [1, 0], score: [14, 7],
         me: { abbrev: 'ATL', logo_url: ATL.logo_url, primary: ATL.primary }, opp: { abbrev: 'PHI', logo_url: PHI.logo_url, primary: PHI.primary },
         opponent: MIKEL } : null },
@@ -160,6 +160,7 @@ export function profile({ live = true } = {}) {
 export function oldProfile() {
   const p = profile();
   delete p.header.live; delete p.recent_form; delete p.career_rank;
+  delete p.header.most_used_team; p.header.plays_as = clone(ATL); p.header.plays_as_auto = true;   // before most_used_team
   for (const k of ['total', 'peak', 'peak_at', 'around']) delete p.elo[k];
   p.by_queue.push({ key: 'private', name: 'Private room', games: 3, wins: 2, losses: 1, win_pct: 0.667, pts_per_game: 30 });
   p.recent_matches = [...p.recent_matches.slice(0, 3), allMatches().find((m) => m.queue === 'private'), ...p.recent_matches.slice(3, 9)];
