@@ -45,7 +45,17 @@ const STATES = {
   held: { ...base, snapshot: { ...empty, match: { id: 'm3', mode: 'ranked', status: 'held', relay_state: 'held', relay_deadline: null,
     best_of: 3, you_host: true, opponent: 'Jock', field: 'The Pit', your_field_pick: 'the_pit', your_accepted: true, your_ready: true,
     series: [1, 1], wins_needed: 2, winner_seat: null, hold_reason: 'series-too-fast', seat: 0 } } },
+  // 10-03: the series-over card (Adam's screenshot: Playz won 2-1, Game 1 36-2, Game 2 0-36, Game 3 12-36).
+  series_over: { ...base, snapshot: { ...empty, match: { id: 'm5', mode: 'ranked', status: 'complete', relay_state: 'complete', relay_deadline: null,
+    best_of: 3, you_host: true, opponent: 'Playz', field: 'The Pit', your_field_pick: 'the_pit', your_accepted: true, your_ready: true,
+    series: [1, 2], series_live: [1, 2], wins_needed: 2, winner_seat: 1, hold_reason: null, seat: 0,
+    outcome: { kind: 'win', winner_seat: 1, official: false, left_seat: null } } } },
 };
+// What `live_match` answers for the series-over state (the per-game scores; seat 0 is me).
+const LIVE = { m5: { seats: [{ display_name: 'adamknowsball' }, { display_name: 'Playz' }], games: [
+  { game_seq: 1, sides: [{ seat: 0 }, { seat: 1 }], score: [36, 2], decided: {} },
+  { game_seq: 2, sides: [{ seat: 0 }, { seat: 1 }], score: [0, 36], decided: {} },
+  { game_seq: 3, sides: [{ seat: 1 }, { seat: 0 }], score: [36, 12], decided: {} }] } };
 
 // A control clicked after the first draw, to reach a state the answer alone does not pick.
 const CLICK = { idle_private: '[data-key="mode-private"]' };
@@ -68,6 +78,8 @@ const EXPECT = {
   running_bo3: { text: ['Jock', 'Playing', 'Ranked · first to two wins', 'Game 2 · Series 1–0'], buttons: ['Leave match'], absent: ['Accept', 'City Limits', 'best of'] },
   relay_failed: { text: ['Jock', 'Getting ready', 'does not support launcher Netplay'], buttons: ['Leave match'] },
   held: { text: ['Your last match is held for review', 'Nothing changed on the leaderboard'], absent: ['Leave match', 'Accept'] },
+  series_over: { text: ['Series over · Unofficial', '1-2', 'Playz won the series', 'G1', '36 - 2', 'G3', '12 - 36', 'Ranked · Best of 3', 'adamknowsball'],
+    buttons: ['Find another game', 'Rematch', 'Full game ↗'], counts: { '.on-over': 1, '.on-game': 3, '.on-game.win': 1, '.on-game.loss': 2, '.on-p.on-dim': 1 }, absent: ['Leave match'] },
 };
 
 const types = { '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
@@ -88,19 +100,20 @@ let failures = 0;
 try {
   for (const [name, state] of Object.entries(STATES)) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    await context.addInitScript(({ state }) => {
+    await context.addInitScript(({ state, live }) => {
       window.__calls = [];
       const rooms = [{ code: 'K7QP2M', mode: 'casual', best_of: 1, host: 'Jock' }];
       window.__TAURI__ = { core: { invoke: async (cmd, args) => {
         window.__calls.push(cmd);
         if (cmd === 'mm_state') return state;
+        if (cmd === 'live_match') return live[args?.matchId] ?? null;
         if (cmd === 'mm_rooms') return rooms;
         if (cmd === 'netplay_status') return { active: false, phase: 'idle' };
         if (cmd === 'netplay_pending_join') return null;
         if (cmd === 'session_active') return false;
         return null;
       } } };
-    }, { state });
+    }, { state, live: LIVE });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));

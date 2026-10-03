@@ -41,17 +41,36 @@ test('no screen while the series is open, held or abandoned', () => {
   assert.equal(seriesOverModel({ relay_state: 'running' }, null), null);
 });
 
-test('the screen has Full game, Find another game and Rematch, and only the page\'s existing classes', () => {
+test('the screen: the VS card (faces, the series, a W/L row per game, the loser dimmed) and three actions', () => {
   const made = [];
-  const el = (tag, attrs = {}, ...kids) => { const n = { tag, attrs, kids }; made.push(n); return n; };
+  const el = (tag, attrs = {}, ...kids) => { const n = { tag, attrs, kids: kids.filter(Boolean), classList: { add: (c) => { n.attrs.class = `${n.attrs.class ?? ''} ${c}`.trim(); } } }; made.push(n); return n; };
+  const faces = [];
+  const face = (f) => { faces.push(f); return el('div', { class: 'on-p' }); };
   const calls = [];
-  const nodes = drawSeriesOver(seriesOverModel(match({ kind: 'win', winner_seat: 0, official: false }), live),
-    { el, onFind: () => calls.push('find'), onRematch: () => calls.push('rematch'), onFull: () => calls.push('full') });
+  const model = seriesOverModel(match({ kind: 'win', winner_seat: 0, official: false }), live);
+  const nodes = drawSeriesOver(model, { el, face, avatars: ['me.png', 'them.png'],
+    onFind: () => calls.push('find'), onRematch: () => calls.push('rematch'), onFull: () => calls.push('full') });
+  assert.equal(nodes.length, 2, 'the card, then the actions');
+  assert.match(nodes[0].attrs.class, /on-vs on-over/);
+  assert.deepEqual(faces.map((f) => [f.name, f.url]), [['Adam', 'me.png'], ['Playz', 'them.png']]);
+  const dims = made.filter((n) => /on-dim/.test(n.attrs.class ?? ''));
+  assert.equal(dims.length, 1, 'only the side that lost is dimmed');
+  const score = made.find((n) => /on-over-score/.test(n.attrs.class ?? ''));
+  assert.equal(score.attrs.text, '0-2');
+  assert.match(score.attrs.class, /lost/);
+  assert.equal(made.find((n) => n.attrs.class === 'on-over-verdict').attrs.text, 'Playz won the series');
+  const rows = made.filter((n) => n.tag === 'li');
+  assert.deepEqual(rows.map((r) => r.kids.map((k) => k.attrs.text)), [['G1', '8 - 36', 'L'], ['G2', '6 - 36', 'L']]);
+  assert.ok(made.some((n) => /Unofficial/.test(n.attrs.text ?? '')));
   const buttons = made.filter((n) => n.tag === 'button');
-  assert.deepEqual(buttons.map((b) => b.attrs.text), ['Full game ↗', 'Find another game', 'Rematch']);
+  assert.deepEqual(buttons.map((b) => b.attrs.text), ['Find another game', 'Rematch', 'Full game ↗']);
+  assert.match(buttons[0].attrs.class, /btn primary/);
   buttons.forEach((b) => b.attrs.onclick());
-  assert.deepEqual(calls, ['full', 'find', 'rematch']);
-  const classes = new Set(made.flatMap((n) => String(n.attrs.class ?? '').split(' ').filter(Boolean)));
-  for (const c of classes) assert.ok(['mm-state', 'note', 'mm-series', 'mm-actions', 'primary'].includes(c), `unexpected class ${c}`);
-  assert.ok(nodes.length >= 4);
+  assert.deepEqual(calls, ['find', 'rematch', 'full']);
+});
+
+test('the verdict: you won, a split, and a forfeit keeps its own headline', () => {
+  assert.equal(seriesOverModel(match({ kind: 'win', winner_seat: 1, official: true }), live).verdict, 'You won the series');
+  assert.equal(seriesOverModel(match({ kind: 'split', winner_seat: null, official: true }, 1, { series_live: [1, 1] }), live).result, 'split');
+  assert.equal(seriesOverModel(match({ kind: 'win', winner_seat: 1 }, 1, { mode: 'ranked', best_of: 3 }), live).modeLine, 'Ranked · Best of 3');
 });

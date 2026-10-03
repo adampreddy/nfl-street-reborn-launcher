@@ -245,3 +245,22 @@ body.shell .on-tile:focus-visible,body.gamepad-input .on-tile.pad-focus{outline-
 .on-invite{display:flex;align-items:center;gap:12px;padding:8px 14px}
 .on-invite p{flex:1;min-width:0;margin:0;font-size:13px;color:var(--fg-2)}
 .on-invite b{font-weight:600;color:var(--fg)}
+
+/* the series-over card (10-03): the matchup card's VS layout, the series in the middle, the side that lost dimmed */
+.on-over{min-height:380px}
+.on-over .on-p.on-dim{opacity:.45;filter:saturate(.3)}
+.on-over-mid{gap:6px;min-width:220px}
+.on-over-score{font:700 64px/1 Inter,system-ui,sans-serif;letter-spacing:-.04em;color:var(--fg)}
+.on-over-score.won{color:var(--ok)}
+.on-over-score.lost{color:var(--red-ink)}
+.on-over-verdict{font:700 17px Inter,system-ui,sans-serif;color:var(--fg)}
+.on-games{display:grid;gap:4px;width:100%;margin:10px 0 4px;padding:0;list-style:none}
+.on-game{display:grid;grid-template-columns:32px 1fr 20px;align-items:center;gap:10px;height:30px;padding:0 12px;border-radius:var(--r-sm);background:var(--glass-1);border:1px solid var(--stroke);font-size:13px;color:var(--fg-2)}
+.on-game-n{font-weight:600;color:var(--fg-3)}
+.on-game-sc{font-weight:600;color:var(--fg);text-align:center}
+.on-game-r{font-weight:700;text-align:right}
+.on-game.win .on-game-r{color:var(--ok)}
+.on-game.loss .on-game-r{color:var(--red-ink)}
+.on-over-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
+@media (max-width:720px){.on-over .on-vs-in{padding:48px 20px 20px}.on-over-score{font-size:48px}}
+.on-over .on-pname{font-size:20px;max-width:100%}

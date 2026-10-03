@@ -677,6 +677,8 @@ async function draw() {
     const model = seriesOverModel(m, overLive.id === m.id ? overLive.snap : null);
     body = drawSeriesOver(model, {
       el,
+      face,
+      avatars: [myAvatarUrl(), m.opponent_avatar_url ?? null],
       onFull: () => call('open_website', { url: model.fullUrl }).catch((e) => { status.textContent = reason(e); }),
       onFind: () => queueWhenCurrent(),
       onRematch: () => act('mm_match_action', { matchId: m.id, action: 'rematch', value: null }),
