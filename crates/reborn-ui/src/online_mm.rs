@@ -533,6 +533,35 @@ fn drive() {
     }
 }
 
+/// How many times (about a second apart) a room open waits out a Dolphin left over from the last match.
+const LEFTOVER_TRIES: u32 = 15;
+
+/// Opens a room, first clearing a Dolphin left over from the last match (10-03, Adam: "it says Close Dolphin, it's
+/// already open"). A series the server ended while its room sat in the lobby, or a Dolphin still shutting down after
+/// a mid-game close, made the next match's open fail at once with CLOSE_EMULATOR_FIRST, and the match was
+/// abandoned. Now: on that refusal, tell our own room to leave, wait, and try again, at most `tries` times. Any other
+/// result is returned as it is.
+fn open_after_leftover(
+    mut open: impl FnMut() -> Result<(), String>,
+    mut leave: impl FnMut(),
+    mut sleep: impl FnMut(),
+    tries: u32,
+) -> Result<(), String> {
+    let mut result = open();
+    for attempt in 1..tries {
+        match &result {
+            Err(e) if e == reborn_core::runtime::CLOSE_EMULATOR_FIRST => {
+                if attempt == 1 { mm_log("a Dolphin from the last match is still open: closing it before the new room"); }
+                leave();
+                sleep();
+                result = open();
+            }
+            _ => break,
+        }
+    }
+    result
+}
+
 fn run_step(m: Option<&MatchView>, step: &Step) -> Result<(), String> {
     let id = m.map(|m| m.id.clone()).unwrap_or_default();
     let post = |a: MatchAction| with_client(|c| c.match_action(&id, a)).map(|_| ());
@@ -555,19 +584,25 @@ fn run_step(m: Option<&MatchView>, step: &Step) -> Result<(), String> {
         }),
         Step::OpenRoom { host, nickname, code } => {
             let preset = if preset.is_empty() { "balanced".to_string() } else { preset };
-            tauri::async_runtime::block_on(crate::dolphin_settings::netplay_open(
-                runtime,
-                game,
-                preset,
+            let seed_kind = m.map(|m| crate::dolphin_settings::match_seed_kind(m.seed_kind.as_deref(), Some(&m.mode)).to_string());
+            let open = || tauri::async_runtime::block_on(crate::dolphin_settings::netplay_open(
+                runtime.clone(),
+                game.clone(),
+                preset.clone(),
                 nickname.clone(),
                 if *host { "host" } else { "join" }.to_string(),
                 "traversal".to_string(),
                 code.clone().unwrap_or_default(),
                 2626,
                 Some(relay_driver::rng_seed_for(&id)),
-                m.map(|m| crate::dolphin_settings::match_seed_kind(m.seed_kind.as_deref(), Some(&m.mode)).to_string()),
+                seed_kind.clone(),
             ))
-            .map(|_| ())
+            .map(|_| ());
+            let leave = || {
+                // Only this launcher's own room session hears it: a Dolphin the player opened is never closed.
+                let _ = crate::dolphin_settings::netplay_action("leave".into(), None);
+            };
+            open_after_leftover(open, leave, || std::thread::sleep(Duration::from_secs(1)), LEFTOVER_TRIES)
         }
         Step::AssignPorts(ports) => crate::dolphin_settings::netplay_action("ports".into(), Some(ports.to_vec())),
         Step::StartGame => crate::dolphin_settings::netplay_action("start".into(), None),
@@ -904,6 +939,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_leftover_dolphin_is_closed_and_waited_for_before_the_new_room_opens() {
+        let busy = reborn_core::runtime::CLOSE_EMULATOR_FIRST.to_string();
+        // Free on the third try: two leaves, two waits, then the room opens.
+        let (mut opens, mut leaves, mut sleeps) = (0, 0, 0);
+        let r = open_after_leftover(|| { opens += 1; if opens < 3 { Err(busy.clone()) } else { Ok(()) } }, || leaves += 1, || sleeps += 1, 15);
+        assert_eq!((r, opens, leaves, sleeps), (Ok(()), 3, 2, 2));
+        // Never free: bounded, and the player-facing refusal is what is left.
+        let (mut opens, mut leaves) = (0, 0);
+        let r = open_after_leftover(|| { opens += 1; Err(busy.clone()) }, || leaves += 1, || {}, 15);
+        assert_eq!((r, opens, leaves), (Err(busy.clone()), 15, 14));
+        // Any other failure is not waited on.
+        let mut opens = 0;
+        let r = open_after_leftover(|| { opens += 1; Err("Enter a valid host code or address.".into()) }, || panic!("no leave"), || panic!("no wait"), 15);
+        assert_eq!((r.is_err(), opens), (true, 1));
+    }
 
     #[test]
     fn the_room_and_match_views_name_their_game_kind_and_default_to_a_regular_game() {

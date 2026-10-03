@@ -205,7 +205,7 @@ pub fn plan(m: Option<&MatchView>, room: &Room, mem: &mut Memory) -> Vec<Step> {
     let host = m.you_host;
 
     match relay {
-        "abandoned" | "void" | "held" => {
+        "complete" | "abandoned" | "void" | "held" => {
             if mem.room_opened && room.active && room.phase != "running" && !mem.left { steps.push(Step::LeaveRoom); }
         }
         "ready" => {
@@ -509,6 +509,10 @@ mod tests {
         assert!(plan(Some(&view("held", 0)), &playing, &mut mem2).is_empty());
         assert!(plan(None, &playing, &mut mem2).is_empty());
         assert_eq!(plan(None, &lobby, &mut mem2), vec![Step::LeaveRoom]);
+        // 10-03: a series the server closed (`complete`) while its room sat in the lobby left that Dolphin open,
+        // and the next match's room failed with "Close Reborn Dolphin" and was abandoned.
+        assert_eq!(plan(Some(&view("complete", 0)), &lobby, &mut mem2), vec![Step::LeaveRoom]);
+        assert!(plan(Some(&view("complete", 0)), &playing, &mut mem2).is_empty(), "a game in progress is never pulled");
     }
 
     #[test]
