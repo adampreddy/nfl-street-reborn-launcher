@@ -410,6 +410,7 @@ img.avatar{object-fit:cover}
 .m-res b{width:12px;font-weight:700;font-size:13px}
 .m-res b.W{color:var(--ok)}
 .m-res b.L{color:var(--red-ink)}
+.m-res b.Split{width:auto;font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--fg-2)}
 .m-game .m-res{font-size:13.5px}
 .m-mu{display:flex;align-items:center;gap:6px}
 .m-mu i{font-style:normal;font-size:10.5px;color:var(--fg-3)}

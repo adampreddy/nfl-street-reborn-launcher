@@ -185,3 +185,12 @@ test('matchRowModel: a split series shows the Split letter (site restyle R18)', 
     me: { name: 'Falcons' }, opp: { name: 'Eagles' }, opponent_kind: 'human', opponent: { display_name: 'Playz' }, games: [] });
   assert.equal(m.result, 'Split');
 });
+
+test('a split in the shared form: a neutral S, never a loss; the Stats row fits the Split word', async () => {
+  const ms = [{ result: 'win' }, { result: 'split' }, { result: 'loss' }, { result: 'split' }];
+  assert.deepEqual(resultsOf(ms), ['W', 'S', 'L', 'S'], 'one letter per match, the split a neutral S');
+  assert.deepEqual(recordOf(ms), { wins: 1, losses: 1 }, 'a split is neither a win nor a loss');
+  assert.equal(lastTen(resultsOf(ms)), '1–1');
+  const css = (await import('node:fs')).readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
+  assert.match(css, /\.m-res b\.Split\{[^}]*width:auto[^}]*color:var\(--fg-2\)/, 'the Stats page result cell grows for Split, in neutral grey');
+});

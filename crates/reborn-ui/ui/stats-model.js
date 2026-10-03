@@ -399,12 +399,13 @@ export function dropPrivate(matches) {
 }
 
 /**
- * Result letters (newest first, W or L) of a match list, for lastTen.
+ * Result letters (newest first, W, L, or S for a split series) of a match list, for lastTen. One letter per match:
+ * the row's 'Split' word becomes a neutral S here, so a form strip never gets a word in a letter's slot.
  * @param {Array<Object>|null|undefined} matches
  * @returns {Array<string>}
  */
 export function resultsOf(matches) {
-  return (Array.isArray(matches) ? matches : []).map((m) => getResultChar(m?.result)).filter(Boolean);
+  return (Array.isArray(matches) ? matches : []).map((m) => getResultChar(m?.result)).filter(Boolean).map((c) => (c === 'Split' ? 'S' : c));
 }
 
 /**
@@ -414,8 +415,8 @@ export function resultsOf(matches) {
  */
 export function recordOf(matches) {
   const r = resultsOf(matches);
-  const wins = r.filter((x) => x === 'W').length;
-  return { wins, losses: r.length - wins };
+  // A split (S) is neither: only W and L count.
+  return { wins: r.filter((x) => x === 'W').length, losses: r.filter((x) => x === 'L').length };
 }
 
 /**
