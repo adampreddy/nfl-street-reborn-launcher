@@ -28,6 +28,17 @@ export function publicQueues(rows) {
 
 export const winRate = (p) => (num(p) ? `${one(p * 100)}%` : null);
 
+/** The strip's four Anton numbers (site restyle spec §10): Record, Matches, Win %, Elo; a missing one is a hyphen. */
+export function headerNumbers(p) {
+  const s = p?.summary || {};
+  return [
+    ['Record', `${num(s.wins) ? s.wins : 0}-${num(s.losses) ? s.losses : 0}`],
+    ['Matches', fmtInt(num(s.games) ? Math.round(s.games) : 0)],
+    ['Win %', num(s.win_pct) ? fmtPct(s.win_pct) : DASH],
+    ['Elo', num(p?.elo?.rating) ? fmtInt(Math.round(p.elo.rating)) : DASH],
+  ];
+}
+
 /** The card's one summary line: "#7 on the leaderboard | 1,184 Elo | 60.9% win rate" (owner round 11). */
 export function summaryFacts(p) {
   const out = [];

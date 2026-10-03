@@ -53,7 +53,23 @@ try {
     assert.equal(await page.locator('#plays-as').count(), 1, 'the owner picks Plays as');
     const pic = await rect(page, '.pf-pic'), id = await rect(page, '.pf-id');
     assert.equal(Math.round(pic.h), 78);
-    assert.deepEqual(await texts(page, '.pf-nums dt'), ['Record', 'Matches', 'Elo']);
+    assert.deepEqual(await texts(page, '.pf-nums dt'), ['Record', 'Matches', 'Win %', 'Elo']);
+    assert.deepEqual(await texts(page, '.pf-nums dd'), ['14-9', '23', '.609', '1,184']);
+    // the four numbers fit the strip at 1280, 1000 (they move under the name) and 800: one line each, inside the card
+    for (const width of [1280, 1000, 800]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(100);
+      const fit = await page.evaluate(() => {
+        const card = document.querySelector('.pf-card').getBoundingClientRect();
+        const dds = [...document.querySelectorAll('.pf-nums dd')].map((n) => n.getBoundingClientRect());
+        const box = document.querySelector('.pf-nums').getBoundingClientRect();
+        return { inside: box.left >= card.left - 0.5 && box.right <= card.right + 0.5, oneLine: dds.every((r) => r.height < 44), sameRow: new Set(dds.map((r) => Math.round(r.top))).size === 1 };
+      });
+      assert.deepEqual(fit, { inside: true, oneLine: true, sameRow: true }, `header numbers fit at ${width}`);
+      if (width === 1000) await page.screenshot({ path: path.join(out, 'profile-1000.png') });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(100);
     assert.match(await page.locator('.pf-card').getAttribute('class'), /pf-strip/);
     assert.equal(await page.locator('.pf-nums dd').first().evaluate((n) => getComputedStyle(n).fontFamily.includes('Anton NSR')), true, 'Anton numbers');
     assert.ok(Math.abs((pic.top + pic.bottom) / 2 - (id.top + id.bottom) / 2) < 2, 'the avatar is centred on the identity block');

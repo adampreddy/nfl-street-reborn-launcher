@@ -174,3 +174,12 @@ test('profile text is hyphens only (site restyle spec §11)', () => {
   const text = JSON.stringify([live, recordOverview({ wins: 1, losses: 2 }, []), lastTenOverview({ games: 3, wins: 1, losses: 2, avg_margin: -3, pts_for_pg: null, pts_against_pg: 8 })]);
   assert.doesNotMatch(text, /[–—−]/);
 });
+
+test('header numbers: Record, Matches, Win %, Elo (site restyle spec §10, four numbers)', async () => {
+  const { headerNumbers } = await import('./profile-model.js');
+  assert.deepEqual(headerNumbers({ summary: { wins: 2, losses: 1, games: 3, win_pct: 0.6667 }, elo: { rating: 1184 } }),
+    [['Record', '2-1'], ['Matches', '3'], ['Win %', '.667'], ['Elo', '1,184']]);
+  assert.deepEqual(headerNumbers({}), [['Record', '0-0'], ['Matches', '0'], ['Win %', '-'], ['Elo', '-']], 'a new player: hyphens, never NaN');
+  const src = (await import('node:fs')).readFileSync(new URL('./profile.js', import.meta.url), 'utf8');
+  assert.match(src, /headerNumbers\(p\)\.map\(/, 'the header draws headerNumbers');
+});

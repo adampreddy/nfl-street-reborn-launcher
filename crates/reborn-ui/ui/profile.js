@@ -14,7 +14,7 @@ import { notFound } from './live-game-render.js';
 import { dominantColors } from './cover-color.js';
 import { fmtInt, fmtPct, roleCards } from './stats-model.js';
 import { avatar, matchHeader, matchRows, pager, storeGameList, teamLogo } from './match-rows.js';
-import { FULL_STATS, careerTiles, cellValue, eloOverview, isPublic, lastTenOverview, leaderboardRows, liveCard, publicQueues, recordOverview, sortValue, splitTop, statusLine, stripColour, summaryFacts } from './profile-model.js';
+import { FULL_STATS, careerTiles, cellValue, eloOverview, isPublic, headerNumbers, lastTenOverview, leaderboardRows, liveCard, publicQueues, recordOverview, sortValue, splitTop, statusLine, stripColour, summaryFacts } from './profile-model.js';
 import { tabs } from './tabs.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -195,12 +195,7 @@ function card(p, ownerId) {
   // data-nav="rows" (Back and the card only): Down reads the card row by row, never straight into the match list below
   // it; data-nav-seq: Plays as, Share profile, View on web in reading order. The rest of the page keeps column moves.
   // The game page's strip (site restyle spec §10): the most-played team's colour behind the card, Anton numbers right.
-  const s = p.summary || {};
-  const nums = el('dl', { class: 'pf-nums' }, ...[
-    ['Record', `${num(s.wins) ? s.wins : 0}-${num(s.losses) ? s.losses : 0}`],
-    ['Matches', int(num(s.games) ? s.games : 0)],
-    ['Elo', num(p.elo?.rating) ? int(p.elo.rating) : DASH],
-  ].map(([k, v]) => el('div', {}, el('dd', { class: 'num', text: v }), el('dt', { text: k }))));
+  const nums = el('dl', { class: 'pf-nums' }, ...headerNumbers(p).map(([k, v]) => el('div', {}, el('dd', { class: 'num', text: v }), el('dt', { text: k }))));
   const row = el('div', { class: 'pf-row' }, pic, id, nums);
   const tc = stripColour(h.plays_as);
   const box = el('div', { class: `glass pf-card pf-strip${tc ? ' has-team' : ''}`, 'data-nav': 'rows' }, el('div', { class: 'cover-wash', 'aria-hidden': 'true' }), row);
