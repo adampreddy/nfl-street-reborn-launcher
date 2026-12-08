@@ -110,6 +110,85 @@ pub fn layout_for(seed_sha256: &str) -> Option<&'static Layout> {
     LAYOUTS.iter().find(|l| l.seed_sha256.eq_ignore_ascii_case(seed_sha256.trim()))
 }
 
+/// Every ranked seed captured so far (1.0.8 through 1.0.15) holds its two TEAM tables at these same offsets, because
+/// the seed is always captured at the same menu of the same disc layout. A seed missing from [`LAYOUTS`] is accepted
+/// at them only when [`self_check`] reads every one of the disc's 51 rows back at both offsets with the right TGID,
+/// in order. That is what a hash entry used to vouch for, now read from the seed itself, so a recaptured seed can
+/// ban without a launcher release (2026-12-08: the Mac launcher was a release behind and every Mac player's ranked
+/// matches silently lost the ban step).
+pub static SELF_CHECKED: Layout = Layout {
+    seed_sha256: "self-checked",
+    tables: &[0x474_cb45, 0x47c_e315],
+    rows: RETAIL_ROWS,
+};
+
+/// The layout to ban with for these seed bytes: a known hash first, then [`SELF_CHECKED`] if the tables are really
+/// there. Both PCs run the same pure check on the same bytes, and `/ready` still compares the derived files.
+pub fn layout_for_state(state: &[u8]) -> Option<&'static Layout> {
+    if let Some(known) = layout_for(&sha256_hex(state)) {
+        return Some(known);
+    }
+    (state.len() >= HEADER && &state[..6] == b"GN7E69" && self_check(state, &SELF_CHECKED).unwrap_or(false))
+        .then_some(&SELF_CHECKED)
+}
+
+/// True when every table of `layout` holds `layout.rows` row by row (TGID of each 68-byte record) and every row a ban
+/// may touch is listed or already hidden (TTYP 0, 2 or 3).
+pub fn self_check(state: &[u8], layout: &Layout) -> Result<bool, String> {
+    let chunks = chunk_index(state)?;
+    let mut plain: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
+    for &table in layout.tables {
+        let end = table + layout.rows.len() * REC_LEN;
+        for k in table / CHUNK..=(end - 1) / CHUNK {
+            if let std::collections::btree_map::Entry::Vacant(e) = plain.entry(k) {
+                let Some(&(at, n)) = chunks.get(k) else { return Ok(false) };
+                let out = lzo1x_decompress(&state[at..at + n])?;
+                if out.len() != CHUNK {
+                    return Ok(false);
+                }
+                e.insert(out);
+            }
+        }
+    }
+    let mut view = ChunkView { chunks: &mut plain };
+    for &table in layout.tables {
+        for (row, &tgid) in layout.rows.iter().enumerate() {
+            let rec = table + row * REC_LEN;
+            if view.bits(rec, TGID)? != u32::from(tgid) {
+                return Ok(false);
+            }
+            if is_bannable(tgid) || RANKED_HIDDEN.contains(&tgid) {
+                let ttyp = view.bits(rec, TTYP)?;
+                if ttyp != TTYP_NFL && ttyp != TTYP_SPECIAL && ttyp != TTYP_HIDDEN {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// The state's LZO chunk list: (offset of each block, its length). Errors on a file that is not a chunked state.
+fn chunk_index(state: &[u8]) -> Result<Vec<(usize, usize)>, String> {
+    if state.len() < HEADER || u32::from_le_bytes(state[8..12].try_into().unwrap()) == 0 {
+        return Err("the seed is not a compressed save state".into());
+    }
+    let mut chunks = Vec::new();
+    let mut ip = HEADER;
+    while ip + 4 <= state.len() {
+        let n = u32::from_le_bytes(state[ip..ip + 4].try_into().unwrap()) as usize;
+        if ip + 4 + n > state.len() {
+            return Err("the seed's chunk list runs past the end of the file".into());
+        }
+        chunks.push((ip + 4, n));
+        ip += 4 + n;
+    }
+    if ip != state.len() {
+        return Err("the seed has trailing bytes after its last chunk".into());
+    }
+    Ok(chunks)
+}
+
 /// The ban list as both launchers apply it: bannable only, sorted, no repeats.
 pub fn normalize(bans: &[u16]) -> Vec<u16> {
     let mut v: Vec<u16> = bans.iter().copied().filter(|t| is_bannable(*t)).collect();
@@ -128,23 +207,8 @@ pub fn derive(state: &[u8], layout: &Layout, hide: &[u16]) -> Result<Vec<u8>, St
         return Err("the hide list must be non-empty, sorted and without repeats".into());
     }
     let bans = hide;
-    if state.len() < HEADER || u32::from_le_bytes(state[8..12].try_into().unwrap()) == 0 {
-        return Err("the seed is not a compressed save state".into());
-    }
     // The chunk index: (offset of its LZO block, block length).
-    let mut chunks = Vec::new();
-    let mut ip = HEADER;
-    while ip + 4 <= state.len() {
-        let n = u32::from_le_bytes(state[ip..ip + 4].try_into().unwrap()) as usize;
-        if ip + 4 + n > state.len() {
-            return Err("the seed's chunk list runs past the end of the file".into());
-        }
-        chunks.push((ip + 4, n));
-        ip += 4 + n;
-    }
-    if ip != state.len() {
-        return Err("the seed has trailing bytes after its last chunk".into());
-    }
+    let chunks = chunk_index(state)?;
 
     // Decode only the chunks that hold a banned row (a row can straddle two).
     let mut plain: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
@@ -212,7 +276,7 @@ pub fn ensure(seed: &Path, dir: &Path, bans: &[u16]) -> Result<PathBuf, String> 
     let bans = normalize(bans);
     let state = std::fs::read(seed).map_err(|e| format!("could not read {}: {e}", seed.display()))?;
     let sha = sha256_hex(&state);
-    let layout = layout_for(&sha).ok_or("this ranked seed cannot ban teams (unknown seed)")?;
+    let layout = layout_for_state(&state).ok_or("this ranked seed cannot ban teams (its TEAM tables were not found)")?;
     let derived = derive(&state, layout, &hidden_for(&bans))?;
     std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     let path = derived_path(dir, &sha, &bans);
@@ -227,7 +291,7 @@ pub fn ensure(seed: &Path, dir: &Path, bans: &[u16]) -> Result<PathBuf, String> 
 
 /// Can this ranked seed ban? Hashes the file (about 16 MB).
 pub fn can_ban(seed: &Path) -> bool {
-    std::fs::read(seed).map(|b| layout_for(&sha256_hex(&b)).is_some()).unwrap_or(false)
+    std::fs::read(seed).map(|b| layout_for_state(&b).is_some()).unwrap_or(false)
 }
 
 fn sha256_hex(b: &[u8]) -> String {
@@ -527,6 +591,43 @@ mod tests {
     }
 
     /// The real shipped seed, when this PC has it: the Rust derivation must be byte-identical to the prototype that
+    #[test]
+    fn the_self_check_finds_real_tables_and_refuses_anything_else() {
+        let (state, layout) = fake_state();
+        assert_eq!(self_check(&state, &layout), Ok(true));
+        // The same tables one record further on: every TGID is off by a row.
+        let shifted = Layout { seed_sha256: "t", tables: Box::leak(vec![layout.tables[0] + REC_LEN].into_boxed_slice()), rows: RETAIL_ROWS };
+        assert_eq!(self_check(&state, &shifted), Ok(false));
+        // A table past the end of the state is "no", not a panic.
+        let far = Layout { seed_sha256: "t", tables: &[CHUNK * 40], rows: RETAIL_ROWS };
+        assert_eq!(self_check(&state, &far), Ok(false));
+        // A fake state is never mistaken for a ranked seed at the real offsets.
+        assert!(layout_for_state(&state).is_none());
+    }
+
+    #[test]
+    fn every_known_seed_used_the_self_checked_offsets() {
+        for l in LAYOUTS {
+            assert_eq!(l.tables, SELF_CHECKED.tables, "{}", l.seed_sha256);
+        }
+    }
+
+    /// The installed ranked seed must pass the self check at the shared offsets, so a seed captured the same way
+    /// bans with no launcher release. Skipped when no seed is installed.
+    #[test]
+    fn the_installed_ranked_seed_passes_the_self_check() {
+        let Some(appdata) = std::env::var_os("APPDATA") else { return };
+        let seed = PathBuf::from(appdata).join("NFL Street Reborn/library/online/seed/ranked.s01");
+        let Ok(bytes) = std::fs::read(&seed) else { return };
+        assert_eq!(self_check(&bytes, &SELF_CHECKED), Ok(true));
+        // And a ban derived through the self-checked layout equals the one through the hash entry.
+        if let Some(known) = layout_for(&sha256_hex(&bytes)) {
+            let hide = hidden_for(&[13, 25]);
+            assert_eq!(derive(&bytes, known, &hide).unwrap(), derive(&bytes, &SELF_CHECKED, &hide).unwrap());
+        }
+        eprintln!("installed ranked seed {} passes the self check", &sha256_hex(&bytes)[..12]);
+    }
+
     /// was boot-tested in the runtime (2026-10-23, Eagles + Ravens gone from both team lists).
     #[test]
     fn the_installed_ranked_seed_derives_to_the_boot_tested_bytes() {
